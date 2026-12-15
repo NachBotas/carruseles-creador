@@ -1,6 +1,6 @@
 # Carruseles creador
 
-Recursos para armar carruseles de Instagram (@nicolasgonzalez.es).
+Recursos para armar carruseles de Instagram (@nicolasgonzalez.es y @alanmiqueas.tt, verificado).
 
 ```
 referencias/      carruseles de otros, desglosados (estilo, estructura, por qué funcionan)

@@ -30,7 +30,8 @@ VERDE_OSC = (8, 120, 52)
 ROJO = (255, 77, 77)
 BLANCO = (255, 255, 255)
 GRIS = (150, 156, 152)
-USUARIO = "@nicolasgonzalez.es"
+USUARIO = "@alanmiqueas.tt"
+AZUL_IG = (0, 149, 246)          # tilde de verificado de Instagram
 
 
 # ----------------------------------------------------------------------
@@ -200,8 +201,14 @@ class Lienzo:
         return x, y, pw, ph
 
     def pie(self, flecha=True):
-        f = self.f(F_SEMI, 24)
-        self.d.text((60 * S, 1286 * S - f.getbbox("H")[1]), USUARIO, font=f, fill=(255, 255, 255, 150))
+        f = self.f(F_SEMI, 26)
+        y = 1284
+        self.d.text((60 * S, y * S - f.getbbox("H")[1]), USUARIO, font=f, fill=(255, 255, 255, 215))
+        tam = 26
+        tl = tilde(tam * S)
+        x = 60 * S + f.getlength(USUARIO) + 9 * S
+        cap = f.getbbox("H")
+        self.capa.alpha_composite(tl, (int(x), int(y * S + (cap[3] - cap[1]) / 2 - tl.height / 2)))
         if flecha:
             y = 1295
             self.d.line([(966 * S, y * S), (1016 * S, y * S)], fill=(255, 255, 255, 170), width=3 * S)
@@ -213,6 +220,24 @@ class Lienzo:
         img = img.convert("RGBA")
         img.alpha_composite(c)
         return img.convert("RGB")
+
+
+def tilde(tam):
+    """Tilde azul de cuenta verificada (borde ondulado + check blanco)."""
+    big = tam * 2
+    im = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c, n = big / 2, 12
+    pts = []
+    for i in range(n * 2):
+        r = big * (0.5 if i % 2 == 0 else 0.43)
+        a = math.pi * i / n - math.pi / 2
+        pts.append((c + r * math.cos(a), c + r * math.sin(a)))
+    d.polygon(pts, fill=AZUL_IG + (255,))
+    d.ellipse((big * 0.08, big * 0.08, big * 0.92, big * 0.92), fill=AZUL_IG + (255,))
+    d.line([(big * 0.3, big * 0.52), (big * 0.44, big * 0.65), (big * 0.7, big * 0.38)],
+           fill=(255, 255, 255, 255), width=int(big * 0.1), joint="curve")
+    return im.resize((tam, tam), Image.LANCZOS)
 
 
 def _partes(txt, marca=None):

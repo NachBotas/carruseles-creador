@@ -16,6 +16,7 @@ Truco reutilizable: `rellenar()` borra textos de una foto rellenando con el fond
 ## Carrusel "Sistema C3" (`slides.py`)
 Estilo @janbasx en verde: negro texturado con resplandor verde abajo, títulos Inter Display Black
 apretados, número de paso en verde itálica ("1/", "C1/"), slide de corte en verde, CTA "Comentá C3".
+Cuenta: **@alanmiqueas.tt** con tilde azul de verificado en el pie de cada slide.
 Velas con `herramientas/velas` (tema `oscuro`: alcista verde, bajista blanca, grilla y escala de precios como TradingView).
 
 | # | Slide |
