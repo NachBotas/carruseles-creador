@@ -37,6 +37,16 @@ ROJO_ZONA = (230, 40, 50)
 ROJO_CIRCULO = (214, 40, 40)
 
 
+# temas: "claro" = blanco y negro sobre gris (referencia @pedro.bogni)
+#        "oscuro" = velas solidas sobre fondo negro (alcista verde, bajista blanca)
+TEMAS = {
+    "claro": {"borde": TINTA, "alcista": ALCISTA, "bajista": BAJISTA, "solida": False,
+              "apagada": (205, 205, 205)},
+    "oscuro": {"borde": None, "alcista": (34, 214, 100), "bajista": (236, 236, 236),
+               "solida": True, "apagada": (62, 68, 64)},
+}
+
+
 @dataclass
 class Vela:
     o: float
@@ -119,12 +129,16 @@ def generar(patron, n=14, semilla=1, vol=1.0):
 # Dibujo
 # ----------------------------------------------------------------------
 class Grafico:
-    def __init__(self, w=1080, h=1350, fondo=True):
+    def __init__(self, w=1080, h=1350, fondo=True, tema="claro"):
         self.w, self.h = w, h
+        self.tema = TEMAS[tema]
         self.img = Image.new("RGB", (w * S, h * S), FONDO_CENTRO)
         self.d = ImageDraw.Draw(self.img)
-        if fondo:
+        if fondo is True:
             self._fondo()
+        elif isinstance(fondo, Image.Image):   # fondo propio (ej. negro texturado)
+            self.img = fondo.convert("RGB").resize((w * S, h * S), Image.LANCZOS)
+            self.d = ImageDraw.Draw(self.img)
         self._escala = None
 
     # fondo gris con vineta suave y grilla de puntos
@@ -150,9 +164,10 @@ class Grafico:
         return y1 - (precio - lo) / (hi - lo) * (y1 - y0)
 
     def velas(self, datos, caja, ancho=None, paso=None, borde=1.5,
-              colores=None, rango=None):
+              colores=None, rango=None, apagadas=()):
         """Dibuja velas dentro de caja=(x0, y0, x1, y1).
-        colores: dict indice -> (relleno) para pintar velas puntuales."""
+        colores: dict indice -> (relleno) para pintar velas puntuales.
+        apagadas: indices que se dibujan en gris (para resaltar el resto)."""
         x0, y0, x1, y1 = caja
         n = len(datos)
         paso = paso or (x1 - x0) / n
@@ -162,20 +177,26 @@ class Grafico:
         self._escala = (lo, hi, y0, y1)
         self._x0, self._paso = x0, paso
         bw = borde * S
+        tm = self.tema
         for i, v in enumerate(datos):
             cx = x0 + paso * (i + 0.5)
+            relleno = tm["alcista"] if v.c >= v.o else tm["bajista"]
+            if colores and i in colores:
+                relleno = colores[i]
+            if i in apagadas:
+                relleno = tm["apagada"]
+            tinta = relleno if tm["solida"] or i in apagadas and tm["solida"] else tm["borde"]
+            if i in apagadas and not tm["solida"]:
+                tinta = (175, 175, 175)
             # mecha
             self.d.rectangle([(cx * S - bw / 2), self._y(v.h) * S,
-                              (cx * S + bw / 2), self._y(v.l) * S], fill=TINTA)
+                              (cx * S + bw / 2), self._y(v.l) * S], fill=tinta)
             top, bot = self._y(max(v.o, v.c)), self._y(min(v.o, v.c))
             if bot - top < 3:  # cuerpo minimo visible
                 m = (top + bot) / 2
                 top, bot = m - 1.5, m + 1.5
-            relleno = ALCISTA if v.c >= v.o else BAJISTA
-            if colores and i in colores:
-                relleno = colores[i]
             self.d.rectangle([(cx - ancho / 2) * S, top * S, (cx + ancho / 2) * S, bot * S],
-                             fill=TINTA)
+                             fill=tinta)
             self.d.rectangle([(cx - ancho / 2) * S + bw, top * S + bw,
                               (cx + ancho / 2) * S - bw, bot * S - bw], fill=relleno)
         return self

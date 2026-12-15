@@ -1,0 +1,536 @@
+"""Carrusel "Sistema C3" (acumulacion, manipulacion, expansion) en XAU/USD 15m.
+
+Estilo: el de @janbasx (fondo negro texturado, titulos blancos apretados, numero de
+paso en color e italica, slide de corte a color) pero en VERDE, coherente con la portada.
+Velas con herramientas/velas (tema oscuro: alcista verde, bajista blanca).
+
+Uso: python3 slides.py   ->  salida/slide_02.png ... slide_08.png
+"""
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+BASE = Path(__file__).parent
+RAIZ = BASE.parent.parent
+sys.path.insert(0, str(RAIZ / "herramientas/velas"))
+from velas import Grafico, Vela, S as SV  # noqa: E402
+
+W, H = 1080, 1350
+S = 2                                   # supersampling del texto
+INTER = "/usr/share/fonts/opentype/inter/"
+F_TIT = INTER + "InterDisplay-Black.otf"
+F_BOLD = INTER + "Inter-Bold.otf"
+F_MED = INTER + "Inter-Medium.otf"
+F_SEMI = INTER + "Inter-SemiBold.otf"
+VERDE = (34, 214, 100)
+VERDE_OSC = (8, 120, 52)
+ROJO = (255, 77, 77)
+BLANCO = (255, 255, 255)
+GRIS = (150, 156, 152)
+USUARIO = "@nicolasgonzalez.es"
+
+
+# ----------------------------------------------------------------------
+# Fondos
+# ----------------------------------------------------------------------
+def _ruido(w, h, escala, semilla):
+    rng = np.random.default_rng(semilla)
+    n = rng.random((max(2, h // escala), max(2, w // escala)))
+    return np.asarray(Image.fromarray((n * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC),
+                      dtype=np.float32) / 255.0
+
+
+def fondo_negro(semilla=1):
+    """Negro con textura tipo papel/grunge y resplandor verde abajo."""
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    base = np.zeros((H, W, 3), np.float32) + np.array([13, 15, 13], np.float32)
+    tex = (_ruido(W, H, 3, semilla) - 0.5) * 7 + (_ruido(W, H, 40, semilla + 1) - 0.5) * 9
+    base += tex[..., None]
+    # resplandor verde en la parte de abajo
+    d = np.hypot((xx - W * 0.5) / (W * 0.85), (yy - H * 1.08) / (H * 0.42))
+    glow = np.clip(1 - d, 0, 1) ** 1.8
+    base += glow[..., None] * np.array([0, 120, 45], np.float32) * 0.85
+    # vineta
+    v = np.hypot((xx - W / 2) / W, (yy - H / 2) / H)
+    base *= (1 - np.clip(v - 0.35, 0, 1) * 0.7)[..., None]
+    base += np.random.default_rng(semilla + 2).normal(0, 2.2, base.shape)
+    return Image.fromarray(np.clip(base, 0, 255).astype(np.uint8))
+
+
+def fondo_verde(semilla=3):
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    c0, c1 = np.array([30, 190, 88], np.float32), np.array([8, 105, 45], np.float32)
+    d = np.clip(np.hypot((xx - W * 0.5) / W, (yy - H * 0.42) / H) * 1.6, 0, 1)[..., None]
+    base = c0 * (1 - d) + c1 * d
+    base += ((_ruido(W, H, 3, semilla) - 0.5) * 8)[..., None]
+    base += np.random.default_rng(semilla).normal(0, 2, base.shape)
+    return Image.fromarray(np.clip(base, 0, 255).astype(np.uint8))
+
+
+# ----------------------------------------------------------------------
+# Texto
+# ----------------------------------------------------------------------
+class Lienzo:
+    """Capa de texto a 2x que despues se pega sobre la imagen."""
+
+    def __init__(self):
+        self.capa = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+        self.d = ImageDraw.Draw(self.capa)
+
+    def f(self, ruta, tam):
+        return ImageFont.truetype(ruta, round(tam * S))
+
+    def ancho(self, txt, fuente, track=0):
+        return fuente.getlength(txt) + track * max(0, len(txt) - 1)
+
+    def escribir(self, x, y, txt, fuente, color, track=0, italica=False):
+        """x, y en px de 1080. y = tope de las mayusculas."""
+        top = fuente.getbbox("H")[1]
+        if italica:
+            w = int(self.ancho(txt, fuente, track) + fuente.size)
+            h = int(fuente.size * 1.4)
+            tmp = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            dt = ImageDraw.Draw(tmp)
+            xx = fuente.size * 0.12
+            for i, ch in enumerate(txt):
+                dt.text((xx, 0), ch, font=fuente, fill=color)
+                xx += fuente.getlength(txt[: i + 1]) - fuente.getlength(txt[:i]) + track
+            k = 0.2
+            tmp = tmp.transform(tmp.size, Image.AFFINE, (1, k, -k * top * 1.0 - k * 0, 0, 1, 0),
+                                Image.BICUBIC)
+            self.capa.alpha_composite(tmp, (int(x * S - fuente.size * 0.12), int(y * S - top)))
+            return
+        xx = x * S
+        for i, ch in enumerate(txt):
+            self.d.text((xx, y * S - top), ch, font=fuente, fill=color)
+            xx += fuente.getlength(txt[: i + 1]) - fuente.getlength(txt[:i]) + track
+
+    def titulo(self, lineas, y, tam=118, numero=None, color_num=VERDE, centro=W / 2):
+        """lineas: lista de strings. Palabras entre [] van en verde.
+        numero: 'C1/' etc, va pegado antes de la primera linea en italica."""
+        def medir(tam):
+            f = self.f(F_TIT, tam)
+            tr = -0.03 * tam * S
+            mx = 0
+            for k, linea in enumerate(lineas):
+                w = sum(self.ancho(p, f, tr) for p, _ in _partes(linea)) / S
+                if numero and k == 0:
+                    w += self.ancho(numero, f, tr) / S + 4 + tam * 0.1
+                mx = max(mx, w)
+            return mx
+        while medir(tam) > 950:
+            tam -= 2
+        f = self.f(F_TIT, tam)
+        track = -0.03 * tam * S
+        alto = tam * 0.88
+        for k, linea in enumerate(lineas):
+            partes = _partes(linea)
+            wn = 0
+            if numero and k == 0:
+                fn = self.f(F_TIT, tam)
+                wn = self.ancho(numero, fn, track) / S + 4 + tam * 0.1
+            total = wn + sum(self.ancho(p, f, track) for p, _ in partes) / S
+            x = centro - total / 2
+            if numero and k == 0:
+                self.escribir(x, y, numero, self.f(F_TIT, tam), color_num + (255,), track, italica=True)
+                x += wn
+            for p, verde in partes:
+                self.escribir(x, y, p, f, (VERDE if verde else BLANCO) + (255,), track)
+                x += self.ancho(p, f, track) / S
+            y += alto
+        return y
+
+    def parrafo(self, txt, y, tam=34, ancho_max=880, centro=W / 2, color=(225, 230, 226),
+                interlinea=1.32):
+        """Texto centrado. **negrita** en blanco puro."""
+        fm, fb = self.f(F_MED, tam), self.f(F_BOLD, tam)
+        palabras = []
+        for seg, neg in _partes(txt, "**"):
+            for pal in seg.split(" "):
+                if pal:
+                    palabras.append((pal, neg))
+        esp = fm.getlength(" ")
+
+        def cortar(lim):
+            lineas, actual, w = [], [], 0
+            for pal, neg in palabras:
+                pw = (fb if neg else fm).getlength(pal)
+                if actual and (w + esp + pw) / S > lim:
+                    lineas.append(actual)
+                    actual, w = [], 0
+                w += (esp if actual else 0) + pw
+                actual.append((pal, neg))
+            if actual:
+                lineas.append(actual)
+            return lineas
+        lineas = cortar(ancho_max)
+        n = len(lineas)
+        lim = ancho_max
+        while lim > 300 and len(cortar(lim - 10)) == n:   # mismo n de lineas, mas parejas
+            lim -= 10
+        lineas = cortar(lim)
+        for ln in lineas:
+            tw = sum((fb if n else fm).getlength(p) for p, n in ln) + esp * (len(ln) - 1)
+            x = centro * S - tw / 2
+            for p, n in ln:
+                fnt = fb if n else fm
+                self.d.text((x, y * S - fm.getbbox("H")[1]), p, font=fnt,
+                            fill=(BLANCO if n else color) + (255,))
+                x += fnt.getlength(p) + esp
+            y += tam * interlinea
+        return y
+
+    def pastilla(self, x, y, txt, tam=22, fondo=(255, 255, 255, 235), color=(10, 12, 10),
+                 ancla="izq", radio=None):
+        f = self.f(F_BOLD, tam)
+        tw = f.getlength(txt) / S
+        ph, pw = tam * 1.75, tw + tam * 1.3
+        if ancla == "centro":
+            x -= pw / 2
+        elif ancla == "der":
+            x -= pw
+        r = radio if radio is not None else ph / 2
+        self.d.rounded_rectangle([x * S, y * S, (x + pw) * S, (y + ph) * S], radius=r * S, fill=fondo)
+        bb = f.getbbox("H")
+        self.d.text(((x + tam * 0.65) * S, (y + ph / 2) * S - (bb[1] + bb[3]) / 2), txt,
+                    font=f, fill=color + (255,) if len(color) == 3 else color)
+        return x, y, pw, ph
+
+    def pie(self, flecha=True):
+        f = self.f(F_SEMI, 24)
+        self.d.text((60 * S, 1286 * S - f.getbbox("H")[1]), USUARIO, font=f, fill=(255, 255, 255, 150))
+        if flecha:
+            y = 1295
+            self.d.line([(966 * S, y * S), (1016 * S, y * S)], fill=(255, 255, 255, 170), width=3 * S)
+            self.d.line([(1002 * S, (y - 12) * S), (1017 * S, y * S), (1002 * S, (y + 12) * S)],
+                        fill=(255, 255, 255, 170), width=3 * S, joint="curve")
+
+    def pegar(self, img):
+        c = self.capa.resize((W, H), Image.LANCZOS)
+        img = img.convert("RGBA")
+        img.alpha_composite(c)
+        return img.convert("RGB")
+
+
+def _partes(txt, marca=None):
+    """Separa 'hola [C3] chau' -> [('hola ', False), ('C3', True), (' chau', False)]."""
+    out = []
+    if marca == "**":
+        trozos = txt.split("**")
+        return [(t, i % 2 == 1) for i, t in enumerate(trozos) if t]
+    buf, verde = "", False
+    for ch in txt:
+        if ch in "[]":
+            if buf:
+                out.append((buf, verde))
+            buf, verde = "", ch == "["
+        else:
+            buf += ch
+    if buf:
+        out.append((buf, verde))
+    return out
+
+
+# ----------------------------------------------------------------------
+# Datos: una sesion de NY en 15m con el patron C3 (compra)
+# ----------------------------------------------------------------------
+U = 2.4            # dolares por unidad
+BASE_P = 2641.0
+
+
+def sesion():
+    # (open, high, low, close) en unidades; se convierten a precio al final
+    raw = [
+        # previa: viene bajando hacia el rango
+        (6.4, 6.9, 4.9, 5.2), (5.2, 5.6, 3.4, 3.7),
+        # 1) ACUMULACION: lateral entre ~1.0 y ~3.9
+        (3.7, 3.9, 2.2, 2.5), (2.5, 3.3, 1.1, 3.0), (3.0, 3.6, 2.4, 2.7),
+        (2.7, 2.9, 1.3, 1.6), (1.6, 2.9, 1.0, 2.6), (2.6, 3.8, 2.3, 3.4),
+        (3.4, 3.6, 2.0, 2.2), (2.2, 2.8, 1.6, 2.5),
+        # 2) MANIPULACION: rompe el minimo del rango y vuelve (barrida)
+        (2.5, 2.7, -0.4, -0.1), (-0.1, 0.4, -2.3, 1.7),
+        # 3) EXPANSION: vuelve al rango y sale fuerte para arriba
+        (1.7, 4.3, 1.4, 4.1), (4.1, 6.2, 3.7, 5.9), (5.9, 6.6, 4.9, 5.3),
+        (5.3, 7.9, 5.0, 7.6), (7.6, 9.6, 7.2, 9.3), (9.3, 9.8, 8.1, 8.6),
+        (8.6, 10.9, 8.4, 10.6), (10.6, 12.3, 10.2, 11.9), (11.9, 12.4, 11.0, 11.4),
+        (11.4, 13.0, 11.1, 12.7),
+    ]
+    return [Vela(o, h, l, c) for o, h, l, c in raw]
+
+
+RANGO = (1.0, 3.9)          # max/min de la acumulacion
+I_ACU = range(2, 10)
+I_MAN = (10, 11)
+I_EXP = range(12, 22)
+ENTRADA, STOP, TP = 1.7, -2.9, 10.9       # riesgo 4.6 -> 1:2 (toca TP en la vela 18)
+
+
+def precio(u):
+    return BASE_P + u * U
+
+
+# ----------------------------------------------------------------------
+# Grafico sobre fondo negro
+# ----------------------------------------------------------------------
+CAJA = (70, 560, 940, 1170)      # zona de velas (deja lugar a la escala de precios)
+
+
+def grafico(fondo, apagadas=(), caja=CAJA, rango=(-3.6, 13.6)):
+    g = Grafico(W, H, fondo=fondo, tema="oscuro")
+    x0, y0, x1, y1 = caja
+    datos = sesion()
+    paso = (x1 - x0) / len(datos)
+    g._escala = (rango[0], rango[1], y0, y1)
+    # grilla tenue y escala de precios a la derecha, como TradingView
+    capa = Image.new("RGBA", g.img.size, (0, 0, 0, 0))
+    dc = ImageDraw.Draw(capa)
+    fp = ImageFont.truetype(F_MED, 17 * SV)
+    p0 = math.ceil(precio(rango[0]) / 5) * 5
+    p = p0
+    while p < precio(rango[1]):
+        u = (p - BASE_P) / U
+        y = g._y(u)
+        if y0 + 10 < y < y1 - 6:
+            dc.line([(x0 - 30) * SV, y * SV, (x1 + 8) * SV, y * SV], fill=(255, 255, 255, 14), width=SV)
+            dc.text(((x1 + 18) * SV, y * SV - 11 * SV), f"{p:,.0f}".replace(",", "."), font=fp,
+                    fill=(255, 255, 255, 80))
+        p += 5
+    for k in range(0, len(datos), 4):
+        xv = x0 + paso * (k + 0.5)
+        dc.line([xv * SV, (y0 - 20) * SV, xv * SV, (y1 + 10) * SV], fill=(255, 255, 255, 9), width=SV)
+    g.img = Image.alpha_composite(g.img.convert("RGBA"), capa).convert("RGB")
+    g.d = ImageDraw.Draw(g.img)
+    g.velas(datos, caja, paso=paso, ancho=paso * 0.66, borde=2.2, rango=rango, apagadas=set(apagadas))
+    return g
+
+
+def capa_g(g):
+    c = Image.new("RGBA", g.img.size, (0, 0, 0, 0))
+    return c, ImageDraw.Draw(c)
+
+
+def unir(g, c):
+    g.img = Image.alpha_composite(g.img.convert("RGBA"), c).convert("RGB")
+    g.d = ImageDraw.Draw(g.img)
+
+
+def caja_rango(g, i0, i1, etiqueta=True, color=(255, 255, 255)):
+    c, d = capa_g(g)
+    xa, xb = g.x(i0) - g._paso * 0.5, g.x(i1) + g._paso * 0.5
+    ya, yb = g._y(RANGO[1]), g._y(RANGO[0])
+    d.rectangle([xa * SV, ya * SV, xb * SV, yb * SV], fill=color + (22,))
+    for yy in (ya, yb):
+        _punteada(d, (xa, yy), (g.x(21) + g._paso * 0.5, yy), color + (150,), 2)
+    d.rectangle([xa * SV, ya * SV, xb * SV, yb * SV], outline=color + (200,), width=2 * SV)
+    unir(g, c)
+    return xa, xb, ya, yb
+
+
+def _punteada(d, a, b, color, grosor=2, guion=10, hueco=8):
+    (xa, ya), (xb, yb) = a, b
+    largo = math.hypot(xb - xa, yb - ya)
+    ux, uy = (xb - xa) / largo, (yb - ya) / largo
+    t = 0
+    while t < largo:
+        e = min(t + guion, largo)
+        d.line([(xa + ux * t) * SV, (ya + uy * t) * SV, (xa + ux * e) * SV, (ya + uy * e) * SV],
+               fill=color, width=int(grosor * SV))
+        t += guion + hueco
+
+
+def circulo(g, cx, cy, r, color=ROJO, grosor=4):
+    c, d = capa_g(g)
+    d.ellipse([(cx - r) * SV, (cy - r) * SV, (cx + r) * SV, (cy + r) * SV], outline=color + (255,),
+              width=grosor * SV)
+    unir(g, c)
+
+
+def posicion(g, ia, ib, entrada=ENTRADA, stop=STOP, tp=TP):
+    c, d = capa_g(g)
+    xa, xb = g.x(ia) - g._paso * 0.4, g.x(ib) + g._paso * 0.5
+    ye, ys, yt = g._y(entrada), g._y(stop), g._y(tp)
+    d.rectangle([xa * SV, yt * SV, xb * SV, ye * SV], fill=VERDE + (52,))
+    d.rectangle([xa * SV, ye * SV, xb * SV, ys * SV], fill=ROJO + (46,))
+    d.line([xa * SV, ye * SV, xb * SV, ye * SV], fill=(255, 255, 255, 200), width=2 * SV)
+    unir(g, c)
+    return xa, xb, ye, ys, yt
+
+
+def flecha(g, a, b, color=VERDE, grosor=5, punta=22):
+    c, d = capa_g(g)
+    (xa, ya), (xb, yb) = a, b
+    d.line([xa * SV, ya * SV, xb * SV, yb * SV], fill=color + (255,), width=grosor * SV)
+    ang = math.atan2(yb - ya, xb - xa)
+    for s in (+1, -1):
+        d.line([xb * SV, yb * SV, (xb - punta * math.cos(ang + s * 0.5)) * SV,
+                (yb - punta * math.sin(ang + s * 0.5)) * SV], fill=color + (255,), width=grosor * SV)
+    unir(g, c)
+
+
+def a_1080(g):
+    return g.img.resize((W, H), Image.LANCZOS)
+
+
+def encabezado_grafico(t, x, y):
+    """Rotulo tipo TradingView: 'XAU/USD · 15m · Sesion NY'."""
+    f = t.f(F_SEMI, 21)
+    t.d.ellipse([(x) * S, (y + 3) * S, (x + 14) * S, (y + 17) * S], fill=(242, 190, 40, 255))
+    t.d.text(((x + 24) * S, y * S - f.getbbox("H")[1] + 4 * S), "XAU/USD · 15m · Sesión Nueva York",
+             font=f, fill=(255, 255, 255, 170))
+
+
+# ----------------------------------------------------------------------
+# Slides
+# ----------------------------------------------------------------------
+def slide_c3():
+    """Solo aplico el sistema C3: las 3 confirmaciones + take profit."""
+    g = grafico(fondo_negro(2), caja=(70, 600, 940, 1170))
+    xa, xb, ya, yb = caja_rango(g, 2, 9)
+    posicion(g, 12, 18)
+    circulo(g, g.x(11), g._y(-2.3) + 8, 34)
+    t = Lienzo()
+    y = t.titulo(["SOLO APLICO", "EL SISTEMA [C3]"], 128, tam=124)
+    t.parrafo("Un patrón de mercado de solo **3 confirmaciones.** Estrategia **mecánica:** "
+              "si se cumplen las 3, entro. Si no, no opero.", y + 34, tam=33)
+    encabezado_grafico(t, 72, 560)
+    # numeritos de cada confirmacion
+    for n, (cx, cy) in enumerate([((xa + xb) / 2, ya - 40), (g.x(11), g._y(-2.3) + 70),
+                                  (g.x(16.5), g._y(4.2))], 1):
+        t.d.ellipse([(cx - 21) * S, (cy - 21) * S, (cx + 21) * S, (cy + 21) * S],
+                    fill=(255, 255, 255, 255) if n < 3 else VERDE + (255,))
+        f = t.f(F_TIT, 24)
+        bb = f.getbbox(str(n))
+        t.d.text((cx * S - (bb[0] + bb[2]) / 2, cy * S - (bb[1] + bb[3]) / 2), str(n), font=f,
+                 fill=(10, 12, 10, 255))
+    t.pastilla(g.x(12) - g._paso * 0.4, g._y(TP) - 50, "TAKE PROFIT  +2R", tam=21,
+               fondo=VERDE + (255,), color=(6, 30, 14))
+    t.pie()
+    return t.pegar(a_1080(g))
+
+
+def slide_15m():
+    g = grafico(fondo_negro(3))
+    # franja de la sesion de NY
+    c, d = capa_g(g)
+    xa = g.x(2) - g._paso * 0.5
+    d.rectangle([xa * SV, 540 * SV, (g.x(21) + g._paso * 0.5) * SV, 1190 * SV], fill=(255, 255, 255, 10))
+    _punteada(d, (xa, 540), (xa, 1190), (255, 255, 255, 120), 2)
+    unir(g, c)
+    t = Lienzo()
+    y = t.titulo(["SOLO VELAS DE", "15 MINUTOS"], 128, tam=124, numero="1/")
+    t.parrafo("En la apertura de **Nueva York.** También funciona en la sesión de **Asia.** "
+              "Nada de mirar 10 temporalidades.", y + 34, tam=33)
+    encabezado_grafico(t, 72, 500)
+    t.pastilla(xa + 12, 556, "APERTURA NY  ·  15m", tam=20, fondo=(255, 255, 255, 235))
+    t.pie()
+    return t.pegar(a_1080(g))
+
+
+def slide_acumulacion():
+    g = grafico(fondo_negro(4), apagadas=[0, 1] + list(range(10, 22)))
+    xa, xb, ya, yb = caja_rango(g, 2, 9)
+    t = Lienzo()
+    y = t.titulo(["ACUMULACIÓN"], 150, tam=124, numero="C1/")
+    t.parrafo("El precio se mueve **de lado** y junta órdenes arriba y abajo. "
+              "Marcá el **máximo** y el **mínimo** del rango.", y + 34, tam=33)
+    encabezado_grafico(t, 72, 500)
+    t.pastilla((xa + xb) / 2, ya - 58, "RANGO", tam=20, ancla="centro")
+    xr = g.x(21) + g._paso * 0.5
+    t.pastilla(xr, ya - 44, "MÁXIMO", tam=18, fondo=(255, 255, 255, 235), ancla="der")
+    t.pastilla(xr, yb + 10, "MÍNIMO", tam=18, fondo=(255, 255, 255, 235), ancla="der")
+    t.pie()
+    return t.pegar(a_1080(g))
+
+
+def slide_manipulacion():
+    g = grafico(fondo_negro(5), apagadas=list(range(0, 10)) + list(range(12, 22)))
+    xa, xb, ya, yb = caja_rango(g, 2, 9, color=(170, 175, 172))
+    cx, cy = g.x(11) - 6, g._y(-1.0)
+    circulo(g, cx, cy, 62)
+    t = Lienzo()
+    y = t.titulo(["MANIPULACIÓN"], 150, tam=118, numero="C2/")
+    t.parrafo("Rompe el rango para un lado **y vuelve.** Es una trampa: saca a los que "
+              "entraron apurados. **Esa no es la dirección real.**", y + 34, tam=33)
+    encabezado_grafico(t, 72, 500)
+    t.pastilla(cx + 74, cy - 18, "BARRIDA DEL MÍNIMO", tam=20, fondo=ROJO + (255,), color=(255, 255, 255))
+    t.pie()
+    return t.pegar(a_1080(g))
+
+
+def slide_expansion():
+    g = grafico(fondo_negro(6), apagadas=list(range(0, 10)))
+    caja_rango(g, 2, 9, color=(170, 175, 172))
+    xa, xb, ye, ys, yt = posicion(g, 12, 18)
+    flecha(g, (g.x(12) - 4, g._y(2.6)), (g.x(18) - 6, g._y(10.9) + 18))
+    t = Lienzo()
+    y = t.titulo(["EXPANSIÓN"], 150, tam=124, numero="C3/")
+    t.parrafo("Vuelve adentro del rango y sale **fuerte para el otro lado.** Ahí entro: "
+              "stop debajo de la trampa y objetivo **2 a 1.**", y + 34, tam=33)
+    encabezado_grafico(t, 72, 500)
+    t.pastilla(xb, yt - 50, "TAKE PROFIT", tam=20, fondo=VERDE + (255,), color=(6, 30, 14), ancla="der")
+    t.pastilla(xb, ye - 17, "ENTRADA", tam=18, fondo=(255, 255, 255, 235), ancla="der")
+    t.pastilla(xb, ys + 10, "STOP LOSS", tam=18, fondo=ROJO + (255,), color=(255, 255, 255), ancla="der")
+    t.pie()
+    return t.pegar(a_1080(g))
+
+
+def slide_corte():
+    img = fondo_verde()
+    t = Lienzo()
+    f = t.f(F_TIT, 76)
+    t.escribir(W / 2 - t.ancho("PERO…", f, -0.04 * 76 * S) / S / 2, 380, "PERO…", f, (8, 40, 18, 255),
+               -0.04 * 76 * S)
+    y = t.titulo(["SI NO HAY", "MANIPULACIÓN,", "NO HAY ENTRADA"], 500, tam=112)
+    t.parrafo("Es mecánico: **sin las 3 confirmaciones no se opera.** "
+              "Así sacás la emoción del trading.", y + 40, tam=33, color=(230, 255, 236))
+    t.pie()
+    return t.pegar(img)
+
+
+def slide_cta():
+    g = grafico(fondo_negro(8), caja=(170, 760, 910, 1120))
+    posicion(g, 12, 18)
+    t = Lienzo()
+    y = t.titulo(["¿QUERÉS LA", "ESTRATEGIA", "COMPLETA?"], 150, tam=112)
+    f = t.f(F_TIT, 76)
+    pal = "COMENTÁ “C3”"
+    w = t.ancho(pal, f, -0.03 * 76 * S) / S
+    yb = y + 40
+    t.d.rounded_rectangle([(W / 2 - w / 2 - 40) * S, yb * S, (W / 2 + w / 2 + 40) * S, (yb + 120) * S],
+                          radius=26 * S, fill=VERDE + (255,))
+    t.escribir(W / 2 - w / 2, yb + 33, pal, f, (6, 30, 14, 255), -0.03 * 76 * S)
+    t.parrafo("y te mando la estrategia **paso a paso** por privado.", yb + 165, tam=33)
+    t.pie(flecha=False)
+    return t.pegar(a_1080(g))
+
+
+SLIDES = [slide_c3, slide_15m, slide_acumulacion, slide_manipulacion, slide_expansion,
+          slide_corte, slide_cta]
+
+
+def main():
+    out = BASE / "salida"
+    out.mkdir(exist_ok=True)
+    hechas = []
+    for n, fn in enumerate(SLIDES, 2):
+        im = fn()
+        ruta = out / f"slide_{n:02d}.png"
+        im.save(ruta, optimize=True)
+        hechas.append(im)
+        print("OK", ruta)
+    portada = out / "portada_final.png"
+    todas = ([Image.open(portada).convert("RGB")] if portada.exists() else []) + hechas
+    tw, th = 360, 450
+    cols = 4
+    filas = math.ceil(len(todas) / cols)
+    hoja = Image.new("RGB", (cols * tw + (cols - 1) * 12, filas * th + (filas - 1) * 12), "white")
+    for i, im in enumerate(todas):
+        hoja.paste(im.resize((tw, th), Image.LANCZOS), ((i % cols) * (tw + 12), (i // cols) * (th + 12)))
+    hoja.save(out / "carrusel_completo.png", optimize=True)
+
+
+if __name__ == "__main__":
+    main()

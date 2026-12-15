@@ -56,6 +56,11 @@ a, b, nivel_a, nivel_b, i = smt("maximo", n=11, semilla=4)   # par con divergenc
 - `colores={índice: (r, g, b)}` en `g.velas` pinta velas específicas.
 - Si la semilla no queda linda, probar otra: cambia el ruido, no el patrón.
 
+## Tema oscuro
+`Grafico(1080, 1350, fondo=<imagen>, tema="oscuro")`: velas sólidas, alcista verde `#22D664`,
+bajista blanca `#ECECEC`. `apagadas=[índices]` las pinta en gris para resaltar una parte del gráfico.
+Ejemplo completo: `carruseles/oro-tradingview-claude/slides.py`.
+
 ## Pruebas
 - `pruebas/replica_oro.py` → réplica del gráfico de la portada de referencia (calibración).
 - `pruebas/demo.py` → slide SMT generada sola + muestrario de los 6 patrones.

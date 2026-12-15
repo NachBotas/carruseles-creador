@@ -12,3 +12,22 @@ Salida 1080×1350 en `salida/` + `comparacion.png`.
 
 Truco reutilizable: `rellenar()` borra textos de una foto rellenando con el fondo oscuro de alrededor
 (no toma la caja blanca ni otros textos, así no deja halo).
+
+## Carrusel "Sistema C3" (`slides.py`)
+Estilo @janbasx en verde: negro texturado con resplandor verde abajo, títulos Inter Display Black
+apretados, número de paso en verde itálica ("1/", "C1/"), slide de corte en verde, CTA "Comentá C3".
+Velas con `herramientas/velas` (tema `oscuro`: alcista verde, bajista blanca, grilla y escala de precios como TradingView).
+
+| # | Slide |
+|---|---|
+| 1 | Portada (`portada_final.png`) |
+| 2 | Solo aplico el sistema C3: 3 confirmaciones numeradas + take profit +2R |
+| 3 | 1/ Solo velas de 15 minutos (apertura NY, también Asia) |
+| 4 | C1/ Acumulación: rango con máximo y mínimo |
+| 5 | C2/ Manipulación: barrida del mínimo (trampa) |
+| 6 | C3/ Expansión: entrada, stop debajo de la trampa, TP 2 a 1 |
+| 7 | Corte: "Pero… si no hay manipulación, no hay entrada" |
+| 8 | CTA: Comentá "C3" |
+
+`python3 carruseles/oro-tradingview-claude/slides.py` → `salida/slide_02..08.png` + `carrusel_completo.png`.
+Los datos de la sesión están en `sesion()`: editar ahí para cambiar el gráfico.
