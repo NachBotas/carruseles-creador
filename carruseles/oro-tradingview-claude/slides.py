@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 BASE = Path(__file__).parent
 RAIZ = BASE.parent.parent
 sys.path.insert(0, str(RAIZ / "herramientas/velas"))
-from velas import Grafico, Vela, S as SV  # noqa: E402
+from velas import Grafico, Vela, puente, S as SV  # noqa: E402
 
 W, H = 1080, 1350
 S = 2                                   # supersampling del texto
@@ -241,31 +241,45 @@ U = 2.4            # dolares por unidad
 BASE_P = 2641.0
 
 
+# Precio simulado tick a tick (velas.puente): las mechas salen solas, como en un grafico real.
+# Unidades: 1 = U dolares. t = numero de vela (10.5 = mitad de la vela 10).
+ANCLAS = [
+    # previa: viene bajando
+    (0, 7.4), (1.45, 7.6), (2.6, 5.4), (3.7, 4.6), (4.35, 3.6),
+    # 1) ACUMULACION (velas 4-17): lateral entre ~1 y ~4; los giros caen a mitad de vela
+    (5.55, 1.3, 0.55), (6.4, 2.6, 0.5), (7.3, 3.8, 0.55), (8.55, 1.6, 0.55), (9.7, 3.4, 0.55),
+    (11.35, 1.2, 0.55), (12.5, 3.6, 0.55), (13.45, 2.4, 0.5), (14.3, 1.5, 0.55), (15.6, 3.4, 0.55),
+    (16.7, 2.2, 0.5), (17.55, 2.6, 0.5),
+    # 2) MANIPULACION (velas 18-20): rompe el minimo y vuelve; mecha larga abajo
+    (18.6, 0.5, 0.55), (19.55, -2.5, 0.6), (19.95, -0.7, 0.5), (20.5, 0.3, 0.5), (21.1, 1.9, 0.45),
+    # 3) EXPANSION (velas 21-38): sube fuerte con retrocesos
+    (22.4, 4.6, 0.7), (23.6, 3.9, 0.6), (25.35, 6.9, 0.7), (26.5, 5.9, 0.6),
+    (28.4, 9.0, 0.75), (29.45, 8.1, 0.6), (31.4, 11.1, 0.75), (32.6, 10.2, 0.6), (34.3, 12.6, 0.75),
+    (35.4, 11.7, 0.6), (37.3, 13.7, 0.7), (38.4, 13.1, 0.6), (39.0, 13.6, 0.6),
+]
+SEMILLA = 6
+
+
+VOL = 1.75          # ruido dentro de cada vela (mas alto = mas mecha)
+
+
 def sesion():
-    # (open, high, low, close) en unidades; se convierten a precio al final
-    raw = [
-        # previa: viene bajando hacia el rango
-        (6.4, 6.9, 4.9, 5.2), (5.2, 5.6, 3.4, 3.7),
-        # 1) ACUMULACION: lateral entre ~1.0 y ~3.9
-        (3.7, 3.9, 2.2, 2.5), (2.5, 3.3, 1.1, 3.0), (3.0, 3.6, 2.4, 2.7),
-        (2.7, 2.9, 1.3, 1.6), (1.6, 2.9, 1.0, 2.6), (2.6, 3.8, 2.3, 3.4),
-        (3.4, 3.6, 2.0, 2.2), (2.2, 2.8, 1.6, 2.5),
-        # 2) MANIPULACION: rompe el minimo del rango y vuelve (barrida)
-        (2.5, 2.7, -0.4, -0.1), (-0.1, 0.4, -2.3, 1.7),
-        # 3) EXPANSION: vuelve al rango y sale fuerte para arriba
-        (1.7, 4.3, 1.4, 4.1), (4.1, 6.2, 3.7, 5.9), (5.9, 6.6, 4.9, 5.3),
-        (5.3, 7.9, 5.0, 7.6), (7.6, 9.6, 7.2, 9.3), (9.3, 9.8, 8.1, 8.6),
-        (8.6, 10.9, 8.4, 10.6), (10.6, 12.3, 10.2, 11.9), (11.9, 12.4, 11.0, 11.4),
-        (11.4, 13.0, 11.1, 12.7),
-    ]
-    return [Vela(o, h, l, c) for o, h, l, c in raw]
+    anclas = [(a[0], a[1], (a[2] if len(a) > 2 else 0.5) * VOL) for a in ANCLAS]
+    return puente(anclas, ticks=40, semilla=SEMILLA)
 
 
-RANGO = (1.0, 3.9)          # max/min de la acumulacion
-I_ACU = range(2, 10)
-I_MAN = (10, 11)
-I_EXP = range(12, 22)
-ENTRADA, STOP, TP = 1.7, -2.9, 10.9       # riesgo 4.6 -> 1:2 (toca TP en la vela 18)
+DATOS = sesion()
+N = len(DATOS)
+I_ACU = range(4, 18)
+I_MAN = (18, 19, 20)
+I_EXP = range(21, N)
+RANGO = (min(DATOS[i].l for i in I_ACU), max(DATOS[i].h for i in I_ACU))
+I_BARRIDA = min(I_MAN, key=lambda i: DATOS[i].l)
+ENTRADA = DATOS[20].c                                  # cierra de nuevo adentro del rango
+STOP = DATOS[I_BARRIDA].l - 0.35                       # debajo de la trampa
+TP = ENTRADA + 2 * (ENTRADA - STOP)                    # 2 a 1
+I_TP = next(i for i in I_EXP if DATOS[i].h >= TP)
+RANGO_Y = (min(v.l for v in DATOS) - 1.2, max(v.h for v in DATOS) + 1.0)
 
 
 def precio(u):
@@ -278,10 +292,10 @@ def precio(u):
 CAJA = (70, 560, 940, 1170)      # zona de velas (deja lugar a la escala de precios)
 
 
-def grafico(fondo, apagadas=(), caja=CAJA, rango=(-3.6, 13.6)):
+def grafico(fondo, apagadas=(), caja=CAJA, rango=RANGO_Y):
     g = Grafico(W, H, fondo=fondo, tema="oscuro")
     x0, y0, x1, y1 = caja
-    datos = sesion()
+    datos = DATOS
     paso = (x1 - x0) / len(datos)
     g._escala = (rango[0], rango[1], y0, y1)
     # grilla tenue y escala de precios a la derecha, como TradingView
@@ -303,7 +317,7 @@ def grafico(fondo, apagadas=(), caja=CAJA, rango=(-3.6, 13.6)):
         dc.line([xv * SV, (y0 - 20) * SV, xv * SV, (y1 + 10) * SV], fill=(255, 255, 255, 9), width=SV)
     g.img = Image.alpha_composite(g.img.convert("RGBA"), capa).convert("RGB")
     g.d = ImageDraw.Draw(g.img)
-    g.velas(datos, caja, paso=paso, ancho=paso * 0.66, borde=2.2, rango=rango, apagadas=set(apagadas))
+    g.velas(datos, caja, paso=paso, ancho=paso * 0.7, borde=1.6, rango=rango, apagadas=set(apagadas))
     return g
 
 
@@ -323,7 +337,7 @@ def caja_rango(g, i0, i1, etiqueta=True, color=(255, 255, 255)):
     ya, yb = g._y(RANGO[1]), g._y(RANGO[0])
     d.rectangle([xa * SV, ya * SV, xb * SV, yb * SV], fill=color + (22,))
     for yy in (ya, yb):
-        _punteada(d, (xa, yy), (g.x(21) + g._paso * 0.5, yy), color + (150,), 2)
+        _punteada(d, (xa, yy), (g.x(N - 1) + g._paso * 0.5, yy), color + (150,), 2)
     d.rectangle([xa * SV, ya * SV, xb * SV, yb * SV], outline=color + (200,), width=2 * SV)
     unir(g, c)
     return xa, xb, ya, yb
@@ -388,24 +402,25 @@ def encabezado_grafico(t, x, y):
 def slide_c3():
     """Solo aplico el sistema C3: las 3 confirmaciones + take profit."""
     g = grafico(fondo_negro(2), caja=(70, 600, 940, 1170))
-    xa, xb, ya, yb = caja_rango(g, 2, 9)
-    posicion(g, 12, 18)
-    circulo(g, g.x(11), g._y(-2.3) + 8, 34)
+    xa, xb, ya, yb = caja_rango(g, I_ACU[0], I_ACU[-1])
+    posicion(g, 21, I_TP)
+    yl = g._y(DATOS[I_BARRIDA].l)
+    circulo(g, g.x(I_BARRIDA), yl - 6, 30)
     t = Lienzo()
     y = t.titulo(["SOLO APLICO", "EL SISTEMA [C3]"], 128, tam=124)
     t.parrafo("Un patrón de mercado de solo **3 confirmaciones.** Estrategia **mecánica:** "
               "si se cumplen las 3, entro. Si no, no opero.", y + 34, tam=33)
     encabezado_grafico(t, 72, 560)
     # numeritos de cada confirmacion
-    for n, (cx, cy) in enumerate([((xa + xb) / 2, ya - 40), (g.x(11), g._y(-2.3) + 70),
-                                  (g.x(16.5), g._y(4.2))], 1):
+    for n, (cx, cy) in enumerate([((xa + xb) / 2, ya - 40), (g.x(I_BARRIDA), yl + 62),
+                                  ((g.x(21) + g.x(I_TP)) / 2 + 40, g._y(ENTRADA) - 40)], 1):
         t.d.ellipse([(cx - 21) * S, (cy - 21) * S, (cx + 21) * S, (cy + 21) * S],
                     fill=(255, 255, 255, 255) if n < 3 else VERDE + (255,))
         f = t.f(F_TIT, 24)
         bb = f.getbbox(str(n))
         t.d.text((cx * S - (bb[0] + bb[2]) / 2, cy * S - (bb[1] + bb[3]) / 2), str(n), font=f,
                  fill=(10, 12, 10, 255))
-    t.pastilla(g.x(12) - g._paso * 0.4, g._y(TP) - 50, "TAKE PROFIT  +2R", tam=21,
+    t.pastilla(g.x(21) - g._paso * 0.4, g._y(TP) - 50, "TAKE PROFIT  +2R", tam=21,
                fondo=VERDE + (255,), color=(6, 30, 14))
     t.pie()
     return t.pegar(a_1080(g))
@@ -415,8 +430,8 @@ def slide_15m():
     g = grafico(fondo_negro(3))
     # franja de la sesion de NY
     c, d = capa_g(g)
-    xa = g.x(2) - g._paso * 0.5
-    d.rectangle([xa * SV, 540 * SV, (g.x(21) + g._paso * 0.5) * SV, 1190 * SV], fill=(255, 255, 255, 10))
+    xa = g.x(I_ACU[0]) - g._paso * 0.5
+    d.rectangle([xa * SV, 540 * SV, (g.x(N - 1) + g._paso * 0.5) * SV, 1190 * SV], fill=(255, 255, 255, 10))
     _punteada(d, (xa, 540), (xa, 1190), (255, 255, 255, 120), 2)
     unir(g, c)
     t = Lienzo()
@@ -430,15 +445,15 @@ def slide_15m():
 
 
 def slide_acumulacion():
-    g = grafico(fondo_negro(4), apagadas=[0, 1] + list(range(10, 22)))
-    xa, xb, ya, yb = caja_rango(g, 2, 9)
+    g = grafico(fondo_negro(4), apagadas=list(range(0, I_ACU[0])) + list(range(I_MAN[0], N)))
+    xa, xb, ya, yb = caja_rango(g, I_ACU[0], I_ACU[-1])
     t = Lienzo()
     y = t.titulo(["ACUMULACIÓN"], 150, tam=124, numero="C1/")
     t.parrafo("El precio se mueve **de lado** y junta órdenes arriba y abajo. "
               "Marcá el **máximo** y el **mínimo** del rango.", y + 34, tam=33)
     encabezado_grafico(t, 72, 500)
     t.pastilla((xa + xb) / 2, ya - 58, "RANGO", tam=20, ancla="centro")
-    xr = g.x(21) + g._paso * 0.5
+    xr = g.x(N - 1) + g._paso * 0.5
     t.pastilla(xr, ya - 44, "MÁXIMO", tam=18, fondo=(255, 255, 255, 235), ancla="der")
     t.pastilla(xr, yb + 10, "MÍNIMO", tam=18, fondo=(255, 255, 255, 235), ancla="der")
     t.pie()
@@ -446,9 +461,9 @@ def slide_acumulacion():
 
 
 def slide_manipulacion():
-    g = grafico(fondo_negro(5), apagadas=list(range(0, 10)) + list(range(12, 22)))
-    xa, xb, ya, yb = caja_rango(g, 2, 9, color=(170, 175, 172))
-    cx, cy = g.x(11) - 6, g._y(-1.0)
+    g = grafico(fondo_negro(5), apagadas=list(range(0, I_MAN[0])) + list(I_EXP))
+    xa, xb, ya, yb = caja_rango(g, I_ACU[0], I_ACU[-1], color=(170, 175, 172))
+    cx, cy = g.x(I_BARRIDA), (g._y(RANGO[0]) + g._y(DATOS[I_BARRIDA].l)) / 2 + 4
     circulo(g, cx, cy, 62)
     t = Lienzo()
     y = t.titulo(["MANIPULACIÓN"], 150, tam=118, numero="C2/")
@@ -461,10 +476,10 @@ def slide_manipulacion():
 
 
 def slide_expansion():
-    g = grafico(fondo_negro(6), apagadas=list(range(0, 10)))
-    caja_rango(g, 2, 9, color=(170, 175, 172))
-    xa, xb, ye, ys, yt = posicion(g, 12, 18)
-    flecha(g, (g.x(12) - 4, g._y(2.6)), (g.x(18) - 6, g._y(10.9) + 18))
+    g = grafico(fondo_negro(6), apagadas=list(range(0, I_MAN[0])))
+    caja_rango(g, I_ACU[0], I_ACU[-1], color=(170, 175, 172))
+    xa, xb, ye, ys, yt = posicion(g, 21, I_TP)
+    flecha(g, (g.x(21), g._y(ENTRADA) - 14), (g.x(I_TP) - 8, g._y(TP) + 22))
     t = Lienzo()
     y = t.titulo(["EXPANSIÓN"], 150, tam=124, numero="C3/")
     t.parrafo("Vuelve adentro del rango y sale **fuerte para el otro lado.** Ahí entro: "
@@ -492,7 +507,7 @@ def slide_corte():
 
 def slide_cta():
     g = grafico(fondo_negro(8), caja=(170, 760, 910, 1120))
-    posicion(g, 12, 18)
+    posicion(g, 21, I_TP)
     t = Lienzo()
     y = t.titulo(["¿QUERÉS LA", "ESTRATEGIA", "COMPLETA?"], 150, tam=112)
     f = t.f(F_TIT, 76)

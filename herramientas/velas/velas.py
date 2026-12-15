@@ -21,6 +21,7 @@ import math
 import random
 from dataclasses import dataclass
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 S = 4  # supersampling
@@ -42,8 +43,10 @@ ROJO_CIRCULO = (214, 40, 40)
 TEMAS = {
     "claro": {"borde": TINTA, "alcista": ALCISTA, "bajista": BAJISTA, "solida": False,
               "apagada": (205, 205, 205)},
-    "oscuro": {"borde": None, "alcista": (34, 214, 100), "bajista": (236, 236, 236),
-               "solida": True, "apagada": (62, 68, 64)},
+    "oscuro": {"borde": None, "alcista": (34, 200, 98), "bajista": (242, 54, 69),
+               "solida": True, "apagada": (58, 63, 60)},
+    "oscuro_bn": {"borde": None, "alcista": (34, 214, 100), "bajista": (236, 236, 236),
+                  "solida": True, "apagada": (62, 68, 64)},
 }
 
 
@@ -197,8 +200,9 @@ class Grafico:
                 top, bot = m - 1.5, m + 1.5
             self.d.rectangle([(cx - ancho / 2) * S, top * S, (cx + ancho / 2) * S, bot * S],
                              fill=tinta)
-            self.d.rectangle([(cx - ancho / 2) * S + bw, top * S + bw,
-                              (cx + ancho / 2) * S - bw, bot * S - bw], fill=relleno)
+            if not tm["solida"] and (bot - top) * S > 2 * bw:
+                self.d.rectangle([(cx - ancho / 2) * S + bw, top * S + bw,
+                                  (cx + ancho / 2) * S - bw, bot * S - bw], fill=relleno)
         return self
 
     def x(self, i):
@@ -287,3 +291,49 @@ def smt(tipo="maximo", n=11, semilla=1, vol=1.0):
     a, na = serie(semilla * 31 + 7, True)
     b, nb = serie(semilla * 31 + 8, False)
     return a, b, na, nb, n - 1
+
+
+def puente(anclas, ticks=24, sigma=0.5, semilla=1, n=None):
+    """Velas REALISTAS: simula el precio tick a tick (puente browniano entre
+    puntos ancla) y arma cada vela con open/high/low/close de sus ticks.
+    Las mechas y los cuerpos salen solos, como en un grafico real.
+
+    anclas: [(t, precio)] o [(t, precio, sigma)], con t en unidades de vela
+            (t=10.5 = mitad de la vela 10). Sirve para forzar el patron
+            (ej. el minimo de la barrida a mitad de una vela).
+    sigma:  volatilidad por vela (se puede pisar por tramo con el 3er valor).
+    """
+    rng = np.random.default_rng(semilla)
+    n = n or int(math.ceil(anclas[-1][0]))
+    total = n * ticks
+    path = np.empty(total + 1)
+    pts = [(int(round(a[0] * ticks)), a[1], a[2] if len(a) > 2 else sigma) for a in anclas]
+    if pts[0][0] > 0:
+        pts.insert(0, (0, pts[0][1], pts[0][2]))
+    if pts[-1][0] < total:
+        pts.append((total, pts[-1][1], pts[-1][2]))
+    for (i0, p0, _), (i1, p1, sg) in zip(pts, pts[1:]):
+        k = i1 - i0
+        if k <= 0:
+            continue
+        inc = rng.normal(0, sg / math.sqrt(ticks), k)
+        # colas pesadas: algun tick con salto (mechas largas ocasionales)
+        saltos = rng.random(k) < 0.015
+        inc[saltos] *= rng.uniform(2.5, 4.0, saltos.sum())
+        w = np.concatenate([[0], np.cumsum(inc)])
+        lin = np.linspace(0, 1, k + 1)
+        w = w - lin * w[-1]                      # puente: arranca y termina en 0
+        path[i0:i1 + 1] = p0 + (p1 - p0) * lin + w
+    out = []
+    for j in range(n):
+        seg = path[j * ticks:(j + 1) * ticks + 1]
+        v = Vela(float(seg[0]), float(seg.max()), float(seg.min()), float(seg[-1]))
+        # en el mercado real casi nunca se cierra justo en el maximo/minimo:
+        # si una punta quedo sin mecha, casi siempre lleva una chiquita
+        r = max(v.h - v.l, 1e-6)
+        if v.h - max(v.o, v.c) < 0.05 * r and rng.random() < 0.8:
+            v.h += r * rng.uniform(0.06, 0.28)
+        if min(v.o, v.c) - v.l < 0.05 * r and rng.random() < 0.8:
+            v.l -= r * rng.uniform(0.06, 0.28)
+        out.append(v)
+    return out

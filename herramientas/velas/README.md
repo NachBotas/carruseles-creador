@@ -36,6 +36,21 @@ sin ejes, sobre fondo gris claro con grilla de puntos.
 | Línea entrada → objetivo | punteada gris de 1 px |
 | Etiquetas de par (XAU/USD) | serif bold itálica, a veces sobre bloque amarillo |
 
+## Velas más realistas: `puente()` (recomendado)
+Simula el precio **tick a tick** (puente browniano entre puntos ancla) y arma cada vela con el
+open/high/low/close de sus ticks. Así las mechas y los cuerpos salen solos, como en un gráfico real.
+- Los **giros** (máximos y mínimos de cada onda) se ponen a **mitad de vela** (t = 12.4, no 12.0):
+  en el mercado real el giro pasa dentro de la vela y deja mecha.
+- Volatilidad dentro de la vela alta (`sigma` ≈ 0.9–1.3 por vela): si es baja, todas las velas
+  cierran en su máximo o mínimo y se nota falso.
+- Si una vela queda sin mecha de un lado, el 80 % de las veces se le agrega una chiquita.
+- Velas finas y muchas (35–45 en el ancho del slide), como un 15m real.
+- Tema `oscuro`: alcista verde `#22C862`, bajista roja `#F23645` (colores de TradingView).
+```python
+v = puente([(0, 7.4), (5.55, 1.3), (7.3, 3.8, 0.9), ...], ticks=40, semilla=6)
+```
+Ejemplo completo con acumulación → manipulación → expansión: `carruseles/oro-tradingview-claude/slides.py`.
+
 ## Uso
 ```python
 import sys; sys.path.insert(0, "herramientas/velas")
