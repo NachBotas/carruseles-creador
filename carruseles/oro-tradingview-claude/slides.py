@@ -468,8 +468,8 @@ RESULTADOS = [
 
 
 # zonas con montos de dinero (coordenadas de la imagen original) que se tapan con desenfoque
-# Zona del monto en cada certificado: se borra SOLO el símbolo "$" y el número se corre a la
-# izquierda para cerrar el hueco. La plata se tiene que ver.
+# Zona del monto en cada certificado: se tapa SOLO el símbolo "$" con un cartel rojo bien
+# evidente. La plata se tiene que ver.
 SIN_DOLAR = {
     "ftmo_reward_jul.png": (115, 805, 710, 935),
     "ftmo_overall_jul.png": (125, 810, 710, 940),
@@ -480,7 +480,7 @@ SIN_DOLAR = {
 
 
 def _sin_dolar(im, cajas):
-    """Borra el primer glifo ($) de cada monto y corre el resto a la izquierda."""
+    """Tapa el primer glifo ($) de cada monto con un cartel rojo."""
     if not cajas:
         return im
     if isinstance(cajas, tuple):
@@ -505,12 +505,22 @@ def _sin_dolar_uno(im, x0, y0, x1, y1, minimo=10):
             s = None
     if len(runs) < 2:
         return im
-    (d0, _), (n0, _) = runs[0], runs[1]
-    dx = n0 - d0
-    resto = a[y0:y1, x0 + n0:x1].copy()
-    a[y0:y1, x0 + d0:x1 - dx] = resto
-    a[y0:y1, x1 - dx:x1] = a[y0:y1, x1 - 1:x1]
-    return Image.fromarray(a)
+    d0, d1 = runs[0]
+    filas = np.where((np.abs(z[:, d0:d1] - bg).sum(2) > 90).any(1))[0]
+    if not len(filas):
+        return im
+    t0, t1 = int(filas[0]), int(filas[-1])
+    pad = max(3, round((t1 - t0) * 0.08))
+    k = 4
+    x_a, y_a, x_b, y_b = x0 + d0 - pad, y0 + t0 - pad, x0 + d1 + pad, y0 + t1 + pad
+    capa = Image.new("RGBA", ((x_b - x_a) * k, (y_b - y_a) * k), (0, 0, 0, 0))
+    r = min(x_b - x_a, y_b - y_a) * 0.22 * k
+    ImageDraw.Draw(capa).rounded_rectangle([0, 0, capa.width - 1, capa.height - 1], radius=r,
+                                           fill=(229, 37, 42, 255))
+    capa = capa.resize((x_b - x_a, y_b - y_a), Image.LANCZOS)
+    im = im.convert("RGBA")
+    im.alpha_composite(capa, (x_a, y_a))
+    return im.convert("RGB")
 
 
 def _tarjeta(ruta, w, h, radio=14):
