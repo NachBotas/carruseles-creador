@@ -23,12 +23,12 @@ Velas con `herramientas/velas` (tema `oscuro`: alcista verde, bajista blanca, gr
 |---|---|
 | 1 | Portada (`portada_final.png`) |
 | 2 | Solo aplico el sistema C3: 3 confirmaciones numeradas + take profit +2R |
-| 3 | Antes de mostrarte la estrategia, quiero mostrarte mis resultados: collage de 7 retiros (`originales/resultados/`) |
+| 3 | "Antes de mostrarte la estrategia, quiero que veas mis resultados": collage de 7 retiros con los montos tapados (`TAPAR` en slides.py) |
 | 4 | 1/ Solo velas de 15 minutos (apertura NY, también Asia) |
 | 5 | C1/ Acumulación: rango con máximo y mínimo |
 | 6 | C2/ Manipulación: barrida del mínimo (trampa) |
 | 7 | C3/ Expansión: entrada, stop debajo de la trampa, TP 2 a 1 |
-| 8 | CTA: Comentá "C3" |
+| 8 | CTA: "Acá tenés la estrategia completa" + miniatura del video de YouTube (`originales/miniatura_yt.jpg`) + Comentá "C3" |
 
 (El slide de corte "Pero… si no hay manipulación" se sacó; la función `slide_corte` queda por si se quiere usar.)
 

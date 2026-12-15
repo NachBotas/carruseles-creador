@@ -467,9 +467,32 @@ RESULTADOS = [
 ]
 
 
+# zonas con montos de dinero (coordenadas de la imagen original) que se tapan con desenfoque
+TAPAR = {
+    "ftmo_reward_jul.png": [(115, 805, 710, 935)],
+    "the5ers_jul.png": [(405, 790, 855, 895)],
+    "ftmo_overall_jul.png": [(125, 810, 710, 940)],
+    "7fund_ago.jpg": [(130, 460, 545, 580)],
+    "orion_jun.png": [(220, 515, 720, 640)],
+    "neomaaa_sep.jpg": [(590, 495, 1175, 600)],
+    "usdt_jul.png": [(345, 285, 1050, 410)],
+}
+
+
+def _tapar(im, cajas):
+    for x0, y0, x1, y1 in cajas:
+        zona = im.crop((x0, y0, x1, y1))
+        chica = zona.resize((max(1, zona.width // 40), max(1, zona.height // 40)), Image.BILINEAR)
+        zona = chica.resize(zona.size, Image.BILINEAR).filter(ImageFilter.GaussianBlur(28))
+        m = Image.new("L", zona.size, 0)
+        ImageDraw.Draw(m).rounded_rectangle([0, 0, zona.width - 1, zona.height - 1], radius=24, fill=255)
+        im.paste(zona, (x0, y0), m.filter(ImageFilter.GaussianBlur(6)))
+    return im
+
+
 def _tarjeta(ruta, w, h, radio=14):
     """Imagen recortada a w x h con esquinas redondeadas y borde sutil."""
-    im = Image.open(ruta).convert("RGB")
+    im = _tapar(Image.open(ruta).convert("RGB"), TAPAR.get(Path(ruta).name, []))
     k = max(w / im.width, h / im.height)
     im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
     x0, y0 = (im.width - w) // 2, (im.height - h) // 2
@@ -490,7 +513,7 @@ def slide_resultados():
     """Antes de mostrarte la estrategia, mis resultados (certificados de fondeo)."""
     img = fondo_negro(9).convert("RGBA")
     carpeta = BASE / "originales/resultados"
-    gap, top, alto_disp = 16, 470, 760
+    gap, top, alto_disp = 16, 400, 830
     # filas justificadas: cada fila ocupa el mismo ancho, alto segun proporciones
     props = [[Image.open(carpeta / f).width / Image.open(carpeta / f).height for f in fila]
              for fila in RESULTADOS]
@@ -524,8 +547,7 @@ def slide_resultados():
             x += w + gap
         y += h + gap
     t = Lienzo()
-    t.parrafo("Antes de mostrarte la estrategia,", 120, tam=36, color=(200, 206, 202))
-    yt = t.titulo(["QUIERO MOSTRARTE", "MIS [RESULTADOS]"], 186, tam=112)
+    yt = t.titulo(["ANTES DE MOSTRARTE", "LA ESTRATEGIA, QUIERO", "QUE VEAS MIS [RESULTADOS]"], 112, tam=84)
     t.parrafo("Retiros reales de **5 empresas de fondeo.**", yt + 22, tam=32)
     t.pie()
     return t.pegar(img.convert("RGB"))
@@ -611,20 +633,48 @@ def slide_corte():
 
 
 def slide_cta():
-    g = grafico(fondo_negro(8), caja=(170, 760, 910, 1120))
-    posicion(g, 21, I_TP)
+    """CTA: miniatura del video de YouTube con la estrategia + Comenta C3."""
+    img = fondo_negro(8).convert("RGBA")
     t = Lienzo()
-    y = t.titulo(["¿QUERÉS LA", "ESTRATEGIA", "COMPLETA?"], 150, tam=112)
+    yt = t.titulo(["ACÁ TENÉS LA", "ESTRATEGIA [COMPLETA]"], 165, tam=104)
+    # miniatura con marco, sombra y resplandor verde
+    mw = 960
+    mini = Image.open(BASE / "originales/miniatura_yt.jpg").convert("RGB")
+    mh = round(mw * mini.height / mini.width)
+    x0, y0 = (W - mw) // 2, round(yt + 70)
+    glow = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(glow).rounded_rectangle([x0 + 30, y0 + 30, x0 + mw - 30, y0 + mh - 30], radius=40, fill=150)
+    capa = Image.new("RGBA", (W, H), (20, 200, 90, 0))
+    capa.putalpha(glow.filter(ImageFilter.GaussianBlur(60)))
+    img.alpha_composite(capa)
+    sombra = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(sombra).rounded_rectangle([x0, y0 + 14, x0 + mw, y0 + mh + 14], radius=22, fill=(0, 0, 0, 170))
+    img.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(16)))
+    tj = _tarjeta(BASE / "originales/miniatura_yt.jpg", mw, mh, radio=22)
+    img.alpha_composite(tj, (x0, y0))
+    # etiqueta de YouTube en la esquina superior izquierda
+    ex, ey = x0 + 22, y0 - 26
+    f_e = t.f(F_BOLD, 24)
+    txt = "Video en YouTube"
+    ew = 30 + 38 + f_e.getlength(txt) / S + 24
+    t.d.rounded_rectangle([ex * S, ey * S, (ex + ew) * S, (ey + 52) * S], radius=26 * S, fill=(255, 0, 0, 255))
+    px, py = ex + 22, ey + 26
+    t.d.rounded_rectangle([px * S, (py - 12) * S, (px + 34) * S, (py + 12) * S], radius=7 * S, fill=(255, 255, 255, 255))
+    t.d.polygon([((px + 13) * S, (py - 6) * S), ((px + 23) * S, py * S), ((px + 13) * S, (py + 6) * S)],
+                fill=(255, 0, 0, 255))
+    bb = f_e.getbbox("H")
+    t.d.text(((px + 46) * S, py * S - (bb[1] + bb[3]) / 2), txt, font=f_e, fill=(255, 255, 255, 255))
+    # comenta C3
     f = t.f(F_TIT, 76)
-    pal = "COMENTÁ “C3”"
+    pal = "COMENTÁ \u201cC3\u201d"
     w = t.ancho(pal, f, -0.03 * 76 * S) / S
-    yb = y + 40
+    yb = y0 + mh + 70
     t.d.rounded_rectangle([(W / 2 - w / 2 - 40) * S, yb * S, (W / 2 + w / 2 + 40) * S, (yb + 120) * S],
                           radius=26 * S, fill=VERDE + (255,))
     t.escribir(W / 2 - w / 2, yb + 33, pal, f, (6, 30, 14, 255), -0.03 * 76 * S)
-    t.parrafo("y te mando la estrategia **paso a paso** por privado.", yb + 165, tam=33)
+    t.parrafo("y te mando el **video completo** por privado.", yb + 162, tam=33)
     t.pie(flecha=False)
-    return t.pegar(a_1080(g))
+    return t.pegar(img.convert("RGB"))
 
 
 SLIDES = [slide_c3, slide_resultados, slide_15m, slide_acumulacion, slide_manipulacion,
