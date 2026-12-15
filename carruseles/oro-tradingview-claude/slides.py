@@ -669,8 +669,8 @@ def slide_cta():
     img.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(16)))
     tj = _tarjeta(ruta_mini, mw, mh, radio=22)
     img.alpha_composite(tj, (x0, y0))
-    # botón de play (neutro, tipo reproductor) sobre el gráfico de la miniatura
-    _play(img, x0 + round(mw * 0.235), y0 + round(mh * 0.70), 66)
+    # botón de play (neutro, tipo reproductor) centrado en la miniatura
+    _play(img, x0 + mw // 2, y0 + mh // 2, 66)
     # comenta C3
     f = t.f(F_TIT, 76)
     pal = "COMENTÁ \u201cC3\u201d"
