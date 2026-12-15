@@ -468,31 +468,54 @@ RESULTADOS = [
 
 
 # zonas con montos de dinero (coordenadas de la imagen original) que se tapan con desenfoque
-TAPAR = {
-    "ftmo_reward_jul.png": [(115, 805, 710, 935)],
-    "the5ers_jul.png": [(405, 790, 855, 895)],
-    "ftmo_overall_jul.png": [(125, 810, 710, 940)],
-    "7fund_ago.jpg": [(130, 460, 545, 580)],
-    "orion_jun.png": [(220, 515, 720, 640)],
-    "neomaaa_sep.jpg": [(590, 495, 1175, 600)],
-    "usdt_jul.png": [(345, 285, 1050, 410)],
+# Zona del monto en cada certificado: se borra SOLO el símbolo "$" y el número se corre a la
+# izquierda para cerrar el hueco. La plata se tiene que ver.
+SIN_DOLAR = {
+    "ftmo_reward_jul.png": (115, 805, 710, 935),
+    "ftmo_overall_jul.png": (125, 810, 710, 940),
+    "7fund_ago.jpg": (130, 460, 545, 580),
+    "orion_jun.png": (220, 515, 720, 640),
+    "neomaaa_sep.jpg": [(590, 495, 1175, 600), (728, 598, 1010, 622, 3)],   # monto + letra chica
 }
 
 
-def _tapar(im, cajas):
-    for x0, y0, x1, y1 in cajas:
-        zona = im.crop((x0, y0, x1, y1))
-        chica = zona.resize((max(1, zona.width // 40), max(1, zona.height // 40)), Image.BILINEAR)
-        zona = chica.resize(zona.size, Image.BILINEAR).filter(ImageFilter.GaussianBlur(28))
-        m = Image.new("L", zona.size, 0)
-        ImageDraw.Draw(m).rounded_rectangle([0, 0, zona.width - 1, zona.height - 1], radius=24, fill=255)
-        im.paste(zona, (x0, y0), m.filter(ImageFilter.GaussianBlur(6)))
+def _sin_dolar(im, cajas):
+    """Borra el primer glifo ($) de cada monto y corre el resto a la izquierda."""
+    if not cajas:
+        return im
+    if isinstance(cajas, tuple):
+        cajas = [cajas]
+    for caja in cajas:
+        im = _sin_dolar_uno(im, *caja)
     return im
+
+
+def _sin_dolar_uno(im, x0, y0, x1, y1, minimo=10):
+    a = np.asarray(im).copy()
+    z = a[y0:y1, x0:x1].astype(int)
+    bg = np.median(z[:, -8:].reshape(-1, 3), axis=0)
+    col = (np.abs(z - bg).sum(2) > (90 if minimo >= 10 else 150)).sum(0) > 0
+    runs, s = [], None
+    for i, v in enumerate(col):
+        if v and s is None:
+            s = i
+        if not v and s is not None:
+            if i - s >= minimo:
+                runs.append((s, i))
+            s = None
+    if len(runs) < 2:
+        return im
+    (d0, _), (n0, _) = runs[0], runs[1]
+    dx = n0 - d0
+    resto = a[y0:y1, x0 + n0:x1].copy()
+    a[y0:y1, x0 + d0:x1 - dx] = resto
+    a[y0:y1, x1 - dx:x1] = a[y0:y1, x1 - 1:x1]
+    return Image.fromarray(a)
 
 
 def _tarjeta(ruta, w, h, radio=14):
     """Imagen recortada a w x h con esquinas redondeadas y borde sutil."""
-    im = _tapar(Image.open(ruta).convert("RGB"), TAPAR.get(Path(ruta).name, []))
+    im = _sin_dolar(Image.open(ruta).convert("RGB"), SIN_DOLAR.get(Path(ruta).name))
     k = max(w / im.width, h / im.height)
     im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
     x0, y0 = (im.width - w) // 2, (im.height - h) // 2
