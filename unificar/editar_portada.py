@@ -10,6 +10,9 @@ SUBIR = 24                       # cuánto suben las líneas 1 y 2 para hacer lu
 NARANJA = (240, 118, 42)
 NEGRO = (17, 17, 20)
 S = 4
+import sys
+ESTILO = sys.argv[1] if len(sys.argv) > 1 else "plano"   # plano | blanco | negro | oscuro | brillo
+DESTINO = sys.argv[2] if len(sys.argv) > 2 else "originales/01_editada.png"
 
 im = Image.open(BASE / "originales/01.webp").convert("RGB")
 W, H = im.size
@@ -40,18 +43,70 @@ for y in range(cy0, cy1):   # el hueco que deja "con" se completa con el fondo
     a[y, cx1 - CORRER:cx1] = a[cy0 - 1, cx1 - CORRER:cx1] * (1 - t) + a[cy1, cx1 - CORRER:cx1] * t
 im = Image.fromarray(a.clip(0, 255).astype(np.uint8))
 
-# 2) pastilla naranja detrás de "Claude", conservando las letras originales
+# 2) pastilla de "Claude", conservando la forma de las letras originales
 gx0, gy0, gx1, gy1 = 485, 411, 809, 484          # caja de las letras de "Claude"
 px0, py0, px1, py1 = gx0 - 30, gy0 - 14, gx1 + 30, gy1 + 23
-reg = np.array(im.crop((px0, py0, px1, py1))).astype(float)
+G = 50                                           # margen para el brillo
+rx0, ry0, rx1, ry1 = px0 - G, py0 - G, px1 + G, py1 + G
+reg = np.array(im.crop((rx0, ry0, rx1, ry1))).astype(float)
+rw, rh = rx1 - rx0, ry1 - ry0
+
+def mascara(dibujo):
+    m = Image.new("L", (rw * S, rh * S), 0)
+    dibujo(ImageDraw.Draw(m))
+    return m.resize((rw, rh), Image.LANCZOS)
+
+def arr(m):
+    return np.array(m).astype(float)[..., None] / 255
+
+caja = (G * S, G * S, (G + px1 - px0) * S - 1, (G + py1 - py0) * S - 1)
+pill_m = mascara(lambda d: d.rounded_rectangle(caja, radius=30 * S, fill=255))
+pill = arr(pill_m)
+# letras: sólo dentro de la pastilla, a partir de la oscuridad del original
 lum = reg.mean(axis=2)
-alpha = np.clip((lum.max() - lum) / (lum.max() - 20), 0, 1)[..., None]
-pill = Image.new("L", ((px1 - px0) * S, (py1 - py0) * S), 0)
-ImageDraw.Draw(pill).rounded_rectangle((0, 0, pill.width - 1, pill.height - 1), radius=30 * S, fill=255)
-pill = np.array(pill.resize((px1 - px0, py1 - py0), Image.LANCZOS)).astype(float)[..., None] / 255
-fondo = reg * (1 - pill) + np.array(NARANJA) * pill
-out = fondo * (1 - alpha) + np.array(NEGRO) * alpha
-im.paste(Image.fromarray(out.astype(np.uint8)), (px0, py0))
+txt = np.clip((246 - lum) / (246 - 20), 0, 1)[..., None] * pill
+txt_m = Image.fromarray((txt[..., 0] * 255).astype(np.uint8))
+
+def mezclar(base, color, a):
+    return base * (1 - a) + np.array(color, dtype=float) * a
+
+def degrade(c_arriba, c_abajo):
+    t = np.linspace(0, 1, rh)[:, None, None]
+    t = np.clip((t * rh - G) / (py1 - py0), 0, 1)
+    return np.array(c_arriba, float) * (1 - t) + np.array(c_abajo, float) * t
+
+def brillo(m, radio, fuerza):
+    return arr(m.filter(ImageFilter.GaussianBlur(radio))) * fuerza
+
+out = reg.copy()
+if ESTILO == "plano":
+    out = mezclar(out, NARANJA, pill)
+    out = mezclar(out, NEGRO, txt)
+else:
+    out = mezclar(out, (255, 120, 40), brillo(pill_m, 22, 0.55))      # halo neón exterior
+    out = mezclar(out, (255, 150, 70), brillo(pill_m, 8, 0.35))
+    if ESTILO == "oscuro":
+        out = mezclar(out, (255, 122, 40), pill)                       # borde naranja
+        borde = mascara(lambda d: d.rounded_rectangle(
+            (caja[0] + 5 * S, caja[1] + 5 * S, caja[2] - 5 * S, caja[3] - 5 * S), radius=26 * S, fill=255))
+        out = out * (1 - arr(borde)) + degrade((40, 26, 22), (22, 16, 14)) * arr(borde)
+        out = mezclar(out, (255, 120, 40), brillo(txt_m, 10, 0.9))      # letras con luz
+        out = mezclar(out, (255, 236, 220), txt)
+    else:
+        out = out * (1 - pill) + degrade((255, 150, 72), (226, 86, 22)) * pill
+        brillo_sup = mascara(lambda d: d.rounded_rectangle(
+            (caja[0] + 4 * S, caja[1] + 3 * S, caja[2] - 4 * S, caja[1] + (py1 - py0) * S * 0.45),
+            radius=26 * S, fill=255))
+        out = mezclar(out, (255, 255, 255), arr(brillo_sup) * (0.22 if ESTILO == "brillo" else 0.10))
+        filo = mascara(lambda d: d.rounded_rectangle(caja, radius=30 * S, outline=255, width=2 * S))
+        out = mezclar(out, (255, 214, 170), arr(filo) * 0.7)            # filo de luz en el borde
+        if ESTILO == "negro":
+            out = mezclar(out, NEGRO, txt)
+        else:
+            sombra = txt_m.filter(ImageFilter.GaussianBlur(5))
+            out = mezclar(out, (120, 40, 0), arr(sombra) * 0.55 * pill)  # sombra suave de las letras
+            out = mezclar(out, (255, 255, 255), txt)
+im.paste(Image.fromarray(out.clip(0, 255).astype(np.uint8)), (rx0, ry0))
 
 # 3) flecha curva desde la derecha de "Libre" hasta "Claude"
 capa = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
@@ -79,5 +134,5 @@ for x, y in (pts[0], pts[-1]):
 capa = capa.resize((W, H), Image.LANCZOS)
 im.paste(capa, (0, 0), capa)
 
-im.save(BASE / "originales/01_editada.png")
-print("OK originales/01_editada.png")
+im.save(BASE / DESTINO)
+print("OK", DESTINO, ESTILO)
