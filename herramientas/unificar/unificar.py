@@ -210,7 +210,9 @@ def etiqueta(canvas, texto):
 
 
 def main():
-    cfg_path = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).with_name("slides.json"))
+    if len(sys.argv) < 2:
+        sys.exit("Uso: python3 unificar.py ruta/al/slides.json")
+    cfg_path = Path(sys.argv[1])
     base = cfg_path.parent
     cfg = json.loads(cfg_path.read_text())
     out = base / "salida"
