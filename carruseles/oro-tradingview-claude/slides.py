@@ -632,16 +632,33 @@ def slide_corte():
     return t.pegar(img)
 
 
+def _play(img, cx, cy, r):
+    """Botón de reproducir: círculo oscuro translúcido, aro blanco y triángulo blanco."""
+    k = 4
+    capa = Image.new("RGBA", (W * k, H * k), (0, 0, 0, 0))
+    sm = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(sm).ellipse([cx - r - 6, cy - r + 4, cx + r + 6, cy + r + 16], fill=(0, 0, 0, 120))
+    img.alpha_composite(sm.filter(ImageFilter.GaussianBlur(14)))
+    d = ImageDraw.Draw(capa)
+    C, R = cx * k, cy * k
+    rr = r * k
+    d.ellipse([C - rr, R - rr, C + rr, R + rr], fill=(12, 16, 14, 190), outline=(255, 255, 255, 235), width=5 * k)
+    tw = rr * 0.42
+    d.polygon([(C - tw * 0.75, R - tw), (C + tw * 1.05, R), (C - tw * 0.75, R + tw)], fill=(255, 255, 255, 255))
+    img.alpha_composite(capa.resize((W, H), Image.LANCZOS))
+
+
 def slide_cta():
-    """CTA: miniatura del video de YouTube con la estrategia + Comenta C3."""
+    """CTA: miniatura de la clase (ESTRATEGIA DE ORO) con botón de play + Comentá C3."""
     img = fondo_negro(8).convert("RGBA")
     t = Lienzo()
-    yt = t.titulo(["ACÁ TENÉS LA", "ESTRATEGIA [COMPLETA]"], 165, tam=104)
+    yt = t.titulo(["¿QUERÉS LA CLASE CON", "LA ESTRATEGIA [COMPLETA]?"], 200, tam=100)
     # miniatura con marco, sombra y resplandor verde
     mw = 960
-    mini = Image.open(BASE / "originales/miniatura_yt.jpg").convert("RGB")
+    ruta_mini = BASE / "originales/miniatura_oro.jpg"
+    mini = Image.open(ruta_mini).convert("RGB")
     mh = round(mw * mini.height / mini.width)
-    x0, y0 = (W - mw) // 2, round(yt + 70)
+    x0, y0 = (W - mw) // 2, round(yt + 60)
     glow = Image.new("L", (W, H), 0)
     ImageDraw.Draw(glow).rounded_rectangle([x0 + 30, y0 + 30, x0 + mw - 30, y0 + mh - 30], radius=40, fill=150)
     capa = Image.new("RGBA", (W, H), (20, 200, 90, 0))
@@ -650,29 +667,19 @@ def slide_cta():
     sombra = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(sombra).rounded_rectangle([x0, y0 + 14, x0 + mw, y0 + mh + 14], radius=22, fill=(0, 0, 0, 170))
     img.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(16)))
-    tj = _tarjeta(BASE / "originales/miniatura_yt.jpg", mw, mh, radio=22)
+    tj = _tarjeta(ruta_mini, mw, mh, radio=22)
     img.alpha_composite(tj, (x0, y0))
-    # etiqueta de YouTube en la esquina superior izquierda
-    ex, ey = x0 + 22, y0 - 26
-    f_e = t.f(F_BOLD, 24)
-    txt = "Video en YouTube"
-    ew = 30 + 38 + f_e.getlength(txt) / S + 24
-    t.d.rounded_rectangle([ex * S, ey * S, (ex + ew) * S, (ey + 52) * S], radius=26 * S, fill=(255, 0, 0, 255))
-    px, py = ex + 22, ey + 26
-    t.d.rounded_rectangle([px * S, (py - 12) * S, (px + 34) * S, (py + 12) * S], radius=7 * S, fill=(255, 255, 255, 255))
-    t.d.polygon([((px + 13) * S, (py - 6) * S), ((px + 23) * S, py * S), ((px + 13) * S, (py + 6) * S)],
-                fill=(255, 0, 0, 255))
-    bb = f_e.getbbox("H")
-    t.d.text(((px + 46) * S, py * S - (bb[1] + bb[3]) / 2), txt, font=f_e, fill=(255, 255, 255, 255))
+    # botón de play (neutro, tipo reproductor) sobre el gráfico de la miniatura
+    _play(img, x0 + round(mw * 0.235), y0 + round(mh * 0.70), 66)
     # comenta C3
     f = t.f(F_TIT, 76)
     pal = "COMENTÁ \u201cC3\u201d"
     w = t.ancho(pal, f, -0.03 * 76 * S) / S
-    yb = y0 + mh + 70
+    yb = y0 + mh + 62
     t.d.rounded_rectangle([(W / 2 - w / 2 - 40) * S, yb * S, (W / 2 + w / 2 + 40) * S, (yb + 120) * S],
                           radius=26 * S, fill=VERDE + (255,))
     t.escribir(W / 2 - w / 2, yb + 33, pal, f, (6, 30, 14, 255), -0.03 * 76 * S)
-    t.parrafo("y te mando el **video completo** por privado.", yb + 162, tam=33)
+    t.parrafo("y te la paso **por privado.**", yb + 162, tam=33)
     t.pie(flecha=False)
     return t.pegar(img.convert("RGB"))
 

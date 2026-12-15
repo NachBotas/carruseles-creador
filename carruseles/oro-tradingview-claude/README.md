@@ -28,7 +28,7 @@ Velas con `herramientas/velas` (tema `oscuro`: alcista verde, bajista blanca, gr
 | 5 | C1/ Acumulación: rango con máximo y mínimo |
 | 6 | C2/ Manipulación: barrida del mínimo (trampa) |
 | 7 | C3/ Expansión: entrada, stop debajo de la trampa, TP 2 a 1 |
-| 8 | CTA: "Acá tenés la estrategia completa" + miniatura del video de YouTube (`originales/miniatura_yt.jpg`) + Comentá "C3" |
+| 8 | CTA: "¿Querés la clase con la estrategia completa?" + miniatura editada "ESTRATEGIA DE ORO" (`editar_miniatura.py` → `originales/miniatura_oro.jpg`) con botón de play + Comentá "C3" y te la paso por privado. Sin mencionar YouTube (mantiene el FOMO). |
 
 (El slide de corte "Pero… si no hay manipulación" se sacó; la función `slide_corte` queda por si se quiere usar.)
 
