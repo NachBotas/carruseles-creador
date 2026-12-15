@@ -2,7 +2,7 @@
   "usuario": "nicolasgonzalez.es",
   "perfil": "originales/perfil.png",
   "slides": [
-    {"tipo": "original", "archivo": "originales/01.webp", "contenido": [0, 170, 1092, 1340]},
+    {"tipo": "original", "archivo": "originales/01_editada.png", "contenido": [0, 146, 1092, 1340]},
     {"tipo": "paso", "etiqueta": "Paso 1", "titulo": "Abrí Claude en tu computadora.",
      "archivo": "originales/02.webp", "contenido": [90, 520, 1002, 1290]},
     {"tipo": "paso", "etiqueta": "Paso 2", "titulo": "Conectá Claude con los datos de tu cuenta de Mercado Libre.",
