@@ -1,8 +1,19 @@
 {
   "usuario": "nicolasgonzalez.es",
   "perfil": "originales/perfil.png",
-  "total_puntos": 6,
   "slides": [
-    {"archivo": "originales/01.webp", "contenido": [0, 170, 1092, 1340]}
+    {"tipo": "original", "archivo": "originales/01.webp", "contenido": [0, 170, 1092, 1340]},
+    {"tipo": "paso", "etiqueta": "Paso 1", "titulo": "Abrí Claude en tu computadora.",
+     "archivo": "originales/02.webp", "contenido": [90, 520, 1002, 1290]},
+    {"tipo": "paso", "etiqueta": "Paso 2", "titulo": "Conectá Claude con los datos de tu cuenta de Mercado Libre.",
+     "archivo": "originales/03.webp", "contenido": [70, 430, 1022, 1200]},
+    {"tipo": "paso", "etiqueta": "Paso 3", "titulo": "Pedile que investigue cuáles son los productos que más se están vendiendo.",
+     "archivo": "originales/04.webp", "contenido": [40, 560, 1052, 1290]},
+    {"tipo": "paso", "etiqueta": "Paso 4", "titulo": "Pedile que encuentre los proveedores que pueden conseguirte esos productos al mejor precio.",
+     "archivo": "originales/05.webp", "contenido": [35, 600, 1057, 1280]},
+    {"tipo": "paso", "etiqueta": "Paso 5", "titulo": "Pedile que cree y optimice tus publicaciones para conseguir más ventas.", "subrayar": "más ventas.",
+     "archivo": "originales/06.webp", "contenido": [45, 535, 1047, 1265]},
+    {"tipo": "cta", "titulo": "¿Querés implementar este sistema?",
+     "archivo": "originales/07.webp", "contenido": [0, 500, 1092, 1395]}
   ]
 }

@@ -18,6 +18,15 @@ AMARILLO = (252, 209, 12)
 GRIS_PUNTO = (207, 206, 213)
 GRIS_FLECHA = (92, 91, 109)
 FUENTE = "/usr/share/fonts/opentype/inter/Inter-Medium.otf"
+FUENTE_TITULO = "/usr/share/fonts/opentype/inter/InterDisplay-ExtraBold.otf"
+AMARILLO_TEXTO = (242, 190, 10)
+
+# Títulos (iguales en todos los pasos)
+ETIQUETA_TAM, ETIQUETA_CY = 58, 205
+TITULO_TAM, TITULO_INTERLINEA, TITULO_TRACK = 72, 1.03, -0.035
+TITULO_ANCHO = 900
+TITULO_TOP_PASO, TITULO_TOP_CTA = 252, 178
+SEPARACION = 34   # aire entre el título y la ilustración
 
 # Geometría fija (en px finales)
 AVATAR = 88
@@ -105,9 +114,9 @@ def pie(canvas, actual, total):
     canvas.paste(capa, (0, 0), capa)
 
 
-def contenido(canvas, ruta, caja):
+def contenido(canvas, ruta, caja, zona=ZONA):
     im = Image.open(ruta).convert("RGB").crop(tuple(caja))
-    alto = ZONA[1] - ZONA[0]
+    alto = zona[1] - zona[0]
     k = min(W / im.width, alto / im.height)
     im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
     # máscara con bordes difuminados para que no se note la unión con el fondo
@@ -116,8 +125,73 @@ def contenido(canvas, ruta, caja):
     ImageDraw.Draw(m).rectangle((pad, pad, im.width - pad, im.height - pad), fill=255)
     m = m.filter(ImageFilter.GaussianBlur(pad / 2))
     x = (W - im.width) // 2
-    y = ZONA[0] + (alto - im.height) // 2
+    y = zona[0] + (alto - im.height) // 2
     canvas.paste(im, (x, y), m)
+
+
+def ancho_texto(f, txt, track):
+    return f.getlength(txt) + track * f.size * max(len(txt) - 1, 0)
+
+
+def dibujar_linea(d, f, txt, cx, top, color, track):
+    """Dibuja una línea centrada con tracking (respeta el kerning de la fuente)."""
+    x0 = cx - ancho_texto(f, txt, track) / 2
+    pos = []
+    for i, ch in enumerate(txt):
+        x = x0 + f.getlength(txt[:i]) + track * f.size * i
+        d.text((x, top), ch, font=f, fill=color, anchor="ls")
+        pos.append(x)
+    return x0, pos
+
+
+def partir(f, texto, ancho, track):
+    lineas, actual = [], ""
+    for p in texto.split():
+        prueba = (actual + " " + p).strip()
+        if ancho_texto(f, prueba, track) <= ancho or not actual:
+            actual = prueba
+        else:
+            lineas.append(actual)
+            actual = p
+    lineas.append(actual)
+    # balancear: evitar una última línea muy corta
+    if len(lineas) > 1 and len(lineas[-1].split()) == 1:
+        prev = lineas[-2].split()
+        lineas[-2], lineas[-1] = " ".join(prev[:-1]), prev[-1] + " " + lineas[-1]
+    return lineas
+
+
+def titulo(canvas, texto, top, subrayar=None):
+    """Escribe el título y devuelve la coordenada y donde termina."""
+    capa = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(capa)
+    f = ImageFont.truetype(FUENTE_TITULO, TITULO_TAM * S)
+    lineas = partir(f, texto, TITULO_ANCHO * S, TITULO_TRACK)
+    paso = TITULO_TAM * TITULO_INTERLINEA * S
+    base = top * S + f.getmetrics()[0]
+    for i, ln in enumerate(lineas):
+        y = base + i * paso
+        x0, pos = dibujar_linea(d, f, ln, W * S / 2, y, TEXTO, TITULO_TRACK)
+        if subrayar and ln.endswith(subrayar):
+            k = len(ln) - len(subrayar)
+            xa = pos[k]
+            xb = x0 + ancho_texto(f, ln, TITULO_TRACK)
+            yy = y + 0.2 * TITULO_TAM * S
+            d.line([(xa, yy + 4 * S), ((xa + xb) / 2, yy), (xb, yy - 3 * S)],
+                   fill=AMARILLO, width=int(7 * S), joint="curve")
+    capa = capa.resize((W, H), Image.LANCZOS)
+    canvas.paste(capa, (0, 0), capa)
+    fin = top + f.getmetrics()[0] / S + (len(lineas) - 1) * TITULO_TAM * TITULO_INTERLINEA + f.getmetrics()[1] / S
+    return fin + (14 if subrayar else 0)
+
+
+def etiqueta(canvas, texto):
+    capa = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(capa)
+    f = ImageFont.truetype(FUENTE_TITULO, ETIQUETA_TAM * S)
+    d.text((W * S / 2, ETIQUETA_CY * S), texto, font=f, fill=AMARILLO_TEXTO, anchor="mm")
+    capa = capa.resize((W, H), Image.LANCZOS)
+    canvas.paste(capa, (0, 0), capa)
 
 
 def main():
@@ -129,7 +203,16 @@ def main():
     total = cfg.get("total_puntos") or len(cfg["slides"])
     for i, s in enumerate(cfg["slides"]):
         c = fondo()
-        contenido(c, base / s["archivo"], s["contenido"])
+        tipo = s.get("tipo", "original")
+        if tipo == "paso":
+            etiqueta(c, s["etiqueta"])
+            fin = titulo(c, s["titulo"], TITULO_TOP_PASO, s.get("subrayar"))
+            contenido(c, base / s["archivo"], s["contenido"], (round(fin + SEPARACION), ZONA[1]))
+        elif tipo == "cta":
+            fin = titulo(c, s["titulo"], TITULO_TOP_CTA)
+            contenido(c, base / s["archivo"], s["contenido"], (round(fin + SEPARACION), ZONA[1]))
+        else:
+            contenido(c, base / s["archivo"], s["contenido"])
         encabezado(c, cfg["usuario"], base / cfg["perfil"])
         pie(c, i, total)
         dest = out / f"slide_{i + 1:02d}.png"
