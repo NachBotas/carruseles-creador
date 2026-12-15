@@ -23,12 +23,14 @@ Velas con `herramientas/velas` (tema `oscuro`: alcista verde, bajista blanca, gr
 |---|---|
 | 1 | Portada (`portada_final.png`) |
 | 2 | Solo aplico el sistema C3: 3 confirmaciones numeradas + take profit +2R |
-| 3 | 1/ Solo velas de 15 minutos (apertura NY, también Asia) |
-| 4 | C1/ Acumulación: rango con máximo y mínimo |
-| 5 | C2/ Manipulación: barrida del mínimo (trampa) |
-| 6 | C3/ Expansión: entrada, stop debajo de la trampa, TP 2 a 1 |
-| 7 | Corte: "Pero… si no hay manipulación, no hay entrada" |
+| 3 | Antes de mostrarte la estrategia, quiero mostrarte mis resultados: collage de 7 retiros (`originales/resultados/`) |
+| 4 | 1/ Solo velas de 15 minutos (apertura NY, también Asia) |
+| 5 | C1/ Acumulación: rango con máximo y mínimo |
+| 6 | C2/ Manipulación: barrida del mínimo (trampa) |
+| 7 | C3/ Expansión: entrada, stop debajo de la trampa, TP 2 a 1 |
 | 8 | CTA: Comentá "C3" |
+
+(El slide de corte "Pero… si no hay manipulación" se sacó; la función `slide_corte` queda por si se quiere usar.)
 
 `python3 carruseles/oro-tradingview-claude/slides.py` → `salida/slide_02..08.png` + `carrusel_completo.png`.
 Los datos de la sesión están en `sesion()`: editar ahí para cambiar el gráfico.

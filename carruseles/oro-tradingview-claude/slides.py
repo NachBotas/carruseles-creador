@@ -85,7 +85,8 @@ class Lienzo:
         return ImageFont.truetype(ruta, round(tam * S))
 
     def ancho(self, txt, fuente, track=0):
-        return fuente.getlength(txt) + track * max(0, len(txt) - 1)
+        k = sum(KERN.get((a, b), 0) for a, b in zip(txt, txt[1:])) * fuente.size
+        return fuente.getlength(txt) + track * max(0, len(txt) - 1) + k
 
     def escribir(self, x, y, txt, fuente, color, track=0, italica=False):
         """x, y en px de 1080. y = tope de las mayusculas."""
@@ -108,6 +109,8 @@ class Lienzo:
         for i, ch in enumerate(txt):
             self.d.text((xx, y * S - top), ch, font=fuente, fill=color)
             xx += fuente.getlength(txt[: i + 1]) - fuente.getlength(txt[:i]) + track
+            if i + 1 < len(txt):
+                xx += KERN.get((ch, txt[i + 1]), 0) * fuente.size
 
     def titulo(self, lineas, y, tam=118, numero=None, color_num=VERDE, centro=W / 2):
         """lineas: lista de strings. Palabras entre [] van en verde.
@@ -220,6 +223,12 @@ class Lienzo:
         img = img.convert("RGBA")
         img.alpha_composite(c)
         return img.convert("RGB")
+
+
+# pares que en mayusculas apretadas quedan con hueco (el render no aplica kerning)
+KERN = {("L", "T"): -0.075, ("L", "Y"): -0.08, ("L", "V"): -0.07, ("T", "A"): -0.045,
+        ("A", "T"): -0.04, ("A", "V"): -0.04, ("V", "A"): -0.04, ("P", "A"): -0.03,
+        ("Y", "A"): -0.04, ("A", "Y"): -0.04}
 
 
 def tilde(tam):
@@ -451,6 +460,77 @@ def slide_c3():
     return t.pegar(a_1080(g))
 
 
+RESULTADOS = [
+    ["ftmo_reward_jul.png", "the5ers_jul.png", "ftmo_overall_jul.png"],
+    ["orion_jun.png", "7fund_ago.jpg"],
+    ["neomaaa_sep.jpg", "usdt_jul.png"],
+]
+
+
+def _tarjeta(ruta, w, h, radio=14):
+    """Imagen recortada a w x h con esquinas redondeadas y borde sutil."""
+    im = Image.open(ruta).convert("RGB")
+    k = max(w / im.width, h / im.height)
+    im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+    x0, y0 = (im.width - w) // 2, (im.height - h) // 2
+    im = im.crop((x0, y0, x0 + w, y0 + h))
+    m = Image.new("L", (w * 4, h * 4), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, w * 4 - 1, h * 4 - 1], radius=radio * 4, fill=255)
+    m = m.resize((w, h), Image.LANCZOS)
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out.paste(im, (0, 0), m)
+    borde = Image.new("RGBA", (w * 4, h * 4), (0, 0, 0, 0))
+    ImageDraw.Draw(borde).rounded_rectangle([0, 0, w * 4 - 1, h * 4 - 1], radius=radio * 4,
+                                            outline=(255, 255, 255, 40), width=6)
+    out.alpha_composite(borde.resize((w, h), Image.LANCZOS))
+    return out
+
+
+def slide_resultados():
+    """Antes de mostrarte la estrategia, mis resultados (certificados de fondeo)."""
+    img = fondo_negro(9).convert("RGBA")
+    carpeta = BASE / "originales/resultados"
+    gap, top, alto_disp = 16, 470, 760
+    # filas justificadas: cada fila ocupa el mismo ancho, alto segun proporciones
+    props = [[Image.open(carpeta / f).width / Image.open(carpeta / f).height for f in fila]
+             for fila in RESULTADOS]
+
+    def alto_total(ancho):
+        return sum((ancho - gap * (len(p) - 1)) / sum(p) for p in props) + gap * (len(props) - 1)
+    ancho = 960
+    while alto_total(ancho) > alto_disp:
+        ancho -= 4
+    x_ini = (W - ancho) / 2
+    # resplandor verde detras del collage
+    glow = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(glow).rounded_rectangle([x_ini + 40, top + 40, x_ini + ancho - 40, top + alto_disp - 40],
+                                           radius=60, fill=110)
+    glow = glow.filter(ImageFilter.GaussianBlur(70))
+    capa = Image.new("RGBA", (W, H), (20, 200, 90, 0))
+    capa.putalpha(glow)
+    img.alpha_composite(capa)
+    y = top
+    for fila, p in zip(RESULTADOS, props):
+        h = (ancho - gap * (len(p) - 1)) / sum(p)
+        x = x_ini
+        for f, r in zip(fila, p):
+            w = r * h
+            tj = _tarjeta(carpeta / f, round(w), round(h))
+            sombra = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            ImageDraw.Draw(sombra).rounded_rectangle([x, y + 8, x + w, y + h + 8], radius=14,
+                                                     fill=(0, 0, 0, 150))
+            img.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(10)))
+            img.alpha_composite(tj, (round(x), round(y)))
+            x += w + gap
+        y += h + gap
+    t = Lienzo()
+    t.parrafo("Antes de mostrarte la estrategia,", 120, tam=36, color=(200, 206, 202))
+    yt = t.titulo(["QUIERO MOSTRARTE", "MIS [RESULTADOS]"], 186, tam=112)
+    t.parrafo("Retiros reales de **5 empresas de fondeo.**", yt + 22, tam=32)
+    t.pie()
+    return t.pegar(img.convert("RGB"))
+
+
 def slide_15m():
     g = grafico(fondo_negro(3))
     # franja de la sesion de NY
@@ -547,8 +627,8 @@ def slide_cta():
     return t.pegar(a_1080(g))
 
 
-SLIDES = [slide_c3, slide_15m, slide_acumulacion, slide_manipulacion, slide_expansion,
-          slide_corte, slide_cta]
+SLIDES = [slide_c3, slide_resultados, slide_15m, slide_acumulacion, slide_manipulacion,
+          slide_expansion, slide_cta]
 
 
 def main():
