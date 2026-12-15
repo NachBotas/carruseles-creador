@@ -26,8 +26,11 @@ carruseles/       carruseles terminados, cada uno con sus originales y su salida
 | Carpeta | Estado |
 |---|---|
 | `carruseles/mercadolibre-claude/` | Terminado y cargado en Canva (diseño DAHd1mutfLs). |
+| `carruseles/oro-tradingview-claude/` | Portada: título corregido y 3 variantes de "y Claude". |
 
 ## Herramientas del entorno
-- Imágenes: Python + Pillow + numpy. Fuentes Inter en `/usr/share/fonts/opentype/inter/`.
+- Imágenes: Python + Pillow + numpy (+ `pip install opencv-python-headless` para rellenar fondos).
+- Fuentes: Inter en `/usr/share/fonts/opentype/inter/`; Raleway y Montserrat en `fuentes/` (bajadas de Google Fonts).
+- Generar imágenes: Canva MCP (`generate-image`) ya conectado; OpenAI necesita API key.
 - Links de YouTube/TikTok/Pinterest: `pip install yt-dlp gallery-dl` (no quedan instalados entre sesiones).
 - Canva conectado por MCP: subir con `create-upload-url` y poner cada slide como fondo de página.
