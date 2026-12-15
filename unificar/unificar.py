@@ -22,7 +22,8 @@ FUENTE_TITULO = "/usr/share/fonts/opentype/inter/InterDisplay-ExtraBold.otf"
 AMARILLO_TEXTO = (242, 190, 10)
 
 # Títulos (iguales en todos los pasos)
-ETIQUETA_TAM, ETIQUETA_CY = 58, 205
+ETIQUETA_TAM, ETIQUETA_CY = 30, 196
+PASTILLA = (17, 17, 20)
 TITULO_TAM, TITULO_INTERLINEA, TITULO_TRACK = 72, 1.03, -0.035
 TITULO_ANCHO = 900
 TITULO_TOP_PASO, TITULO_TOP_CTA = 252, 178
@@ -188,8 +189,22 @@ def titulo(canvas, texto, top, subrayar=None):
 def etiqueta(canvas, texto):
     capa = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
     d = ImageDraw.Draw(capa)
+    # pastilla negra con texto amarillo
     f = ImageFont.truetype(FUENTE_TITULO, ETIQUETA_TAM * S)
-    d.text((W * S / 2, ETIQUETA_CY * S), texto, font=f, fill=AMARILLO_TEXTO, anchor="mm")
+    texto = texto.upper()
+    track = 0.04
+    tw = ancho_texto(f, texto, track)
+    pad_x, alto = 30 * S, 64 * S
+    cx, cy = W * S / 2, ETIQUETA_CY * S
+    caja = (cx - tw / 2 - pad_x, cy - alto / 2, cx + tw / 2 + pad_x, cy + alto / 2)
+    # sombra suave
+    sombra = Image.new("RGBA", capa.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sombra).rounded_rectangle((caja[0], caja[1] + 8 * S, caja[2], caja[3] + 8 * S),
+                                             radius=alto / 2, fill=(20, 20, 30, 60))
+    capa.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(10 * S)))
+    d.rounded_rectangle(caja, radius=alto / 2, fill=PASTILLA)
+    asc, desc = f.getmetrics()
+    dibujar_linea(d, f, texto, cx, cy + (asc - desc) / 2 - 1 * S, AMARILLO, track)
     capa = capa.resize((W, H), Image.LANCZOS)
     canvas.paste(capa, (0, 0), capa)
 
