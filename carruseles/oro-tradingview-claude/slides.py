@@ -511,8 +511,22 @@ def _sin_dolar_uno(im, x0, y0, x1, y1, minimo=10):
         return im
     t0, t1 = int(filas[0]), int(filas[-1])
     pad = max(3, round((t1 - t0) * 0.08))
+    return _cartel(im, x0 + d0 - pad, y0 + t0 - pad, x0 + d1 + pad, y0 + t1 + pad)
+
+
+# Letras de "USD"/"USDT" que también van tapadas (coordenadas en la imagen original).
+CARTELES = {
+    "usdt_jul.png": [(848, 310, 1032, 388), (735, 426, 841, 469)],   # U[SDT] en monto y subtítulo
+    "the5ers_jul.png": [(543, 811, 596, 885)],                        # US[D]
+}
+
+
+def _cartel(im, x_a, y_a, x_b, y_b, pad=None):
+    """Cartel rojo redondeado bien visible sobre un rectángulo."""
+    if pad is None:
+        pad = max(3, round((y_b - y_a) * 0.08))
+    x_a, y_a, x_b, y_b = x_a - pad, y_a - pad, x_b + pad, y_b + pad
     k = 4
-    x_a, y_a, x_b, y_b = x0 + d0 - pad, y0 + t0 - pad, x0 + d1 + pad, y0 + t1 + pad
     capa = Image.new("RGBA", ((x_b - x_a) * k, (y_b - y_a) * k), (0, 0, 0, 0))
     r = min(x_b - x_a, y_b - y_a) * 0.22 * k
     ImageDraw.Draw(capa).rounded_rectangle([0, 0, capa.width - 1, capa.height - 1], radius=r,
@@ -526,6 +540,8 @@ def _sin_dolar_uno(im, x0, y0, x1, y1, minimo=10):
 def _tarjeta(ruta, w, h, radio=14):
     """Imagen recortada a w x h con esquinas redondeadas y borde sutil."""
     im = _sin_dolar(Image.open(ruta).convert("RGB"), SIN_DOLAR.get(Path(ruta).name))
+    for caja in CARTELES.get(Path(ruta).name, []):
+        im = _cartel(im, *caja)
     k = max(w / im.width, h / im.height)
     im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
     x0, y0 = (im.width - w) // 2, (im.height - h) // 2

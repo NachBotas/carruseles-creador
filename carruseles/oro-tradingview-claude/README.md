@@ -23,7 +23,7 @@ Velas con `herramientas/velas` (tema `oscuro`: alcista verde, bajista blanca, gr
 |---|---|
 | 1 | Portada (`portada_final.png`) |
 | 2 | Solo aplico el sistema C3: 3 confirmaciones numeradas + take profit +2R |
-| 3 | "Antes de mostrarte la estrategia, quiero que veas mis resultados": collage de 7 retiros con los montos visibles, con el símbolo $ tapado por un cartel rojo (`SIN_DOLAR` en slides.py tapa el $ con un cartel rojo) |
+| 3 | "Antes de mostrarte la estrategia, quiero que veas mis resultados": collage de 7 retiros con los montos visibles, con el símbolo $, la D de USD y SDT de USDT tapados con cartel rojo (`SIN_DOLAR` en slides.py tapa el $ con un cartel rojo) |
 | 4 | 1/ Solo velas de 15 minutos (apertura NY, también Asia) |
 | 5 | C1/ Acumulación: rango con máximo y mínimo |
 | 6 | C2/ Manipulación: barrida del mínimo (trampa) |
